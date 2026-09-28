@@ -1,3 +1,20 @@
 <resources>
     <style name="Theme.DroneApp" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+
+    <style name="PlannerSideButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:layout_width">130dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
+    </style>
+
+    <style name="PlannerSmallButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">12sp</item>
+    </style>
 </resources>

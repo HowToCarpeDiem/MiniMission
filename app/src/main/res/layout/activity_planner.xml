@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Planer trasy: mapa na calym ekranie + nakladki z przyciskami. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <org.maplibre.android.maps.MapView
+        android:id="@+id/mapView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Statystyki trasy (lewy gorny rog) -->
+    <TextView
+        android:id="@+id/tvStats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="8dp"
+        android:background="@drawable/panel_bg"
+        android:fontFamily="monospace"
+        android:padding="8dp"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
+
+    <!-- Tryb dodawania punktow (lewy dolny rog) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnAddMode"
+        style="@style/Widget.MaterialComponents.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="8dp"
+        android:checkable="true"
+        android:text="@string/planner_add_off" />
+
+    <!-- Akcje (prawa kolumna) -->
+    <ScrollView
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="end">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <Button android:id="@+id/btnSatellite" style="@style/PlannerSideButton" android:text="@string/planner_satellite" />
+            <Button android:id="@+id/btnMyLocation" style="@style/PlannerSideButton" android:text="@string/planner_my_location" />
+            <Button android:id="@+id/btnDrone" style="@style/PlannerSideButton" android:text="@string/planner_drone" />
+            <Button android:id="@+id/btnFit" style="@style/PlannerSideButton" android:text="@string/planner_fit" />
+            <Button android:id="@+id/btnSettings" style="@style/PlannerSideButton" android:text="@string/planner_settings" />
+            <Button android:id="@+id/btnSave" style="@style/PlannerSideButton" android:text="@string/planner_save" />
+            <Button android:id="@+id/btnLoad" style="@style/PlannerSideButton" android:text="@string/planner_load" />
+            <Button android:id="@+id/btnClear" style="@style/PlannerSideButton" android:text="@string/planner_clear" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Edycja zaznaczonego punktu (dol, srodek) -->
+    <LinearLayout
+        android:id="@+id/panelWaypoint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_margin="8dp"
+        android:background="@drawable/panel_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvWaypoint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:fontFamily="monospace"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button android:id="@+id/btnAltDown" style="@style/PlannerSmallButton" android:text="@string/planner_alt_down" />
+        <Button android:id="@+id/btnAltUp" style="@style/PlannerSmallButton" android:text="@string/planner_alt_up" />
+        <Button android:id="@+id/btnSpeedDown" style="@style/PlannerSmallButton" android:text="@string/planner_speed_down" />
+        <Button android:id="@+id/btnSpeedUp" style="@style/PlannerSmallButton" android:text="@string/planner_speed_up" />
+        <Button android:id="@+id/btnMove" style="@style/PlannerSmallButton" android:text="@string/planner_move" />
+        <Button android:id="@+id/btnDelete" style="@style/PlannerSmallButton" android:text="@string/planner_delete" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvAttribution"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="120dp"
+        android:layout_marginBottom="2dp"
+        android:text="@string/planner_esri_attribution"
+        android:textColor="#FFFFFF"
+        android:textSize="9sp"
+        android:visibility="gone" />
+</FrameLayout>

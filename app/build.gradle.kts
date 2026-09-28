@@ -86,4 +86,11 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+
+    // Mapa: MapLibre (open source, bez klucza API). Kafelki: OpenFreeMap + Esri World Imagery.
+    implementation("org.maplibre.gl:android-sdk:13.6.0")
+
+    testImplementation("junit:junit:4.13.2")
+    // Prawdziwa implementacja org.json dla testow JVM (w android.jar sa tylko zaslepki).
+    testImplementation("org.json:json:20240303")
 }
