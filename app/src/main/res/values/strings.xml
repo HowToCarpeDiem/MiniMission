@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">MiniMission</string>
+    <string name="status_sdk_unknown">SDK: inicjalizacja…</string>
+    <string name="status_sdk_registered">SDK: zarejestrowane ✓</string>
+    <string name="status_sdk_failed">SDK: rejestracja nieudana ✗</string>
+    <string name="status_rc_connected">Pilot: połączony ✓</string>
+    <string name="status_rc_disconnected">Pilot: brak połączenia</string>
+    <string name="status_aircraft_connected">Dron: połączony ✓ (%1$s)</string>
+    <string name="status_aircraft_disconnected">Dron: brak połączenia</string>
+    <string name="sim_header">Symulator DJI</string>
+    <string name="sim_warning">Dron na ziemi, śmigła zdjęte. Silniki nie powinny się kręcić w symulacji.</string>
+    <string name="sim_start">Start symulatora</string>
+    <string name="sim_stop">Stop symulatora</string>
+    <string name="sim_needs_drone">Najpierw połącz drona</string>
+</resources>
