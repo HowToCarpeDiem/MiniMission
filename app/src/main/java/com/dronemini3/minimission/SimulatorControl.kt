@@ -12,7 +12,7 @@ import java.util.Locale
 
 /**
  * Wlaczanie/wylaczanie symulatora DJI (lot "na sucho", dron stoi na ziemi).
- * Cel na teraz: empirycznie sprawdzic, czy Mini 3 + RC-N1 w ogole go wspiera.
+ * Potwierdzone 2026-09-29: dziala z DJI Mini 3 + RC-N1 (symulowany GPS takze w budynku).
  */
 object SimulatorControl {
 
