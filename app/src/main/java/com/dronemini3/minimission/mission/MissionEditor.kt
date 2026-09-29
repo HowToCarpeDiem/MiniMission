@@ -49,6 +49,10 @@ class MissionEditor(initial: Mission = Mission()) {
     fun changeSelectedSpeed(delta: Double) =
         updateSelected { it.copy(speed = MissionLimits.clampSpeed(it.speed + delta)) }
 
+    /** Zmienia nachylenie kamery; punkt bez ustawionego kata startuje od 0 (poziomo). */
+    fun changeSelectedGimbal(delta: Double) =
+        updateSelected { it.copy(gimbalPitch = MissionLimits.clampGimbalPitch((it.gimbalPitch ?: 0.0) + delta)) }
+
     /** Ustawia wysokosc/predkosc wszystkich punktow na obecne wartosci domyslne. */
     fun applyDefaultsToAll() =
         setWaypoints(waypoints.map { it.copy(altitude = defaultAltitude, speed = defaultSpeed) })
@@ -68,7 +72,13 @@ class MissionEditor(initial: Mission = Mission()) {
     }
 
     fun clear() {
-        mission = mission.copy(waypoints = emptyList())
+        mission = mission.copy(waypoints = emptyList(), survey = null)
+        selected = null
+    }
+
+    /** Podmienia trase na wygenerowana z obszaru (zapamietuje obszar do ponownej edycji). */
+    fun applySurvey(plan: SurveyPlan, generated: List<Waypoint>) {
+        mission = mission.copy(waypoints = generated, survey = plan)
         selected = null
     }
 

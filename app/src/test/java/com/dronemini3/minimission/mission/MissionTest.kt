@@ -71,6 +71,33 @@ class MissionEditorTest {
     }
 
     @Test
+    fun `gimbal pitch starts level and is clamped`() {
+        val e = MissionEditor()
+        e.add(1.0, 1.0)
+        assertNull(e.selectedWaypoint!!.gimbalPitch)
+        e.changeSelectedGimbal(-15.0)
+        assertEquals(-15.0, e.selectedWaypoint!!.gimbalPitch!!, 0.0)
+        e.changeSelectedGimbal(-200.0)
+        assertEquals(MissionLimits.MIN_GIMBAL_PITCH, e.selectedWaypoint!!.gimbalPitch!!, 0.0)
+        e.changeSelectedGimbal(500.0)
+        assertEquals(MissionLimits.MAX_GIMBAL_PITCH, e.selectedWaypoint!!.gimbalPitch!!, 0.0)
+    }
+
+    @Test
+    fun `apply survey replaces route and clear removes survey`() {
+        val e = MissionEditor()
+        e.add(1.0, 1.0)
+        val plan = SurveyPlan(listOf(GeoPoint(1.0, 1.0), GeoPoint(1.0, 2.0), GeoPoint(2.0, 1.0)), SurveyParams())
+        e.applySurvey(plan, listOf(Waypoint(5.0, 5.0, 50.0, 5.0)))
+        assertEquals(listOf(5.0), e.waypoints.map { it.lat })
+        assertEquals(plan, e.mission.survey)
+        assertNull(e.selected)
+        e.clear()
+        assertNull(e.mission.survey)
+        assertTrue(e.waypoints.isEmpty())
+    }
+
+    @Test
     fun `move and delete affect only the selected point`() {
         val e = MissionEditor()
         e.add(1.0, 1.0)

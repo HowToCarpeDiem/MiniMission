@@ -14,29 +14,31 @@
     <string name="sim_needs_drone">Najpierw połącz drona</string>
     <string name="open_planner">Planer trasy →</string>
 
-    <string name="planner_add_off">Dodawanie: WYŁ</string>
-    <string name="planner_add_on">Dodawanie: WŁ (stuknij mapę)</string>
+    <string name="planner_mode_points">+ Punkty</string>
+    <string name="planner_mode_area">▭ Obszar</string>
     <string name="planner_move_hint">Stuknij mapę w nowym miejscu punktu</string>
     <string name="planner_satellite">Satelita</string>
     <string name="planner_map">Mapa</string>
-    <string name="planner_my_location">Moja pozycja</string>
+    <string name="planner_my_location">Moja poz.</string>
     <string name="planner_drone">Dron</string>
     <string name="planner_fit">Cała trasa</string>
     <string name="planner_settings">Ustawienia</string>
     <string name="planner_save">Zapisz</string>
     <string name="planner_load">Wczytaj</string>
     <string name="planner_clear">Wyczyść</string>
-    <string name="planner_alt_down">Wys −5</string>
-    <string name="planner_alt_up">Wys +5</string>
-    <string name="planner_speed_down">Pręd −1</string>
-    <string name="planner_speed_up">Pręd +1</string>
+    <string name="planner_alt_down">W−</string>
+    <string name="planner_alt_up">W+</string>
+    <string name="planner_speed_down">P−</string>
+    <string name="planner_speed_up">P+</string>
+    <string name="planner_gimbal_down">K−</string>
+    <string name="planner_gimbal_up">K+</string>
     <string name="planner_move">Przenieś</string>
     <string name="planner_delete">Usuń</string>
     <string name="planner_esri_attribution">Zdjęcia: © Esri, Maxar, Earthstar Geographics</string>
     <string name="planner_no_location">Brak pozycji telefonu (włącz lokalizację)</string>
     <string name="planner_no_drone">Brak pozycji drona</string>
     <string name="planner_max_waypoints">Osiągnięto limit punktów</string>
-    <string name="planner_empty">Brak punktów - włącz „Dodawanie” i stuknij mapę</string>
+    <string name="planner_empty">Wybierz „+ Punkty” lub „▭ Obszar” i stuknij mapę</string>
     <string name="planner_save_title">Zapisz misję</string>
     <string name="planner_save_hint">Nazwa misji</string>
     <string name="planner_saved">Zapisano: %1$s</string>
@@ -55,4 +57,22 @@
     <string name="finish_hover">Zawiśnij</string>
     <string name="finish_land">Ląduj</string>
     <string name="planner_altitude_note">Uwaga: wysokość liczona jest od miejsca startu. Nie uwzględnia wzniesień terenu, drzew ani budynków na trasie.</string>
+    <string name="planner_area_undo">Cofnij</string>
+    <string name="planner_area_params">Parametry</string>
+    <string name="planner_area_generate">Generuj</string>
+    <string name="planner_area_clear">Usuń obszar</string>
+    <string name="planner_area_hint">Stukaj mapę, aby wyznaczyć narożniki obszaru</string>
+    <string name="planner_area_title">Parametry zdjęć obszaru</string>
+    <string name="planner_area_altitude">Wysokość lotu [m]</string>
+    <string name="planner_area_speed">Prędkość [m/s] (może zostać obniżona)</string>
+    <string name="planner_area_pitch">Nachylenie kamery [°] (−90 = pionowo, do −30)</string>
+    <string name="planner_area_front" formatted="false">Pokrycie wzdłuż linii [%] (50–90)</string>
+    <string name="planner_area_side" formatted="false">Pokrycie między liniami [%] (50–90)</string>
+    <string name="planner_area_direction">Kierunek linii [°] (0 = północ)</string>
+    <string name="planner_area_auto_dir">Kierunek wzdłuż najdłuższego boku</string>
+    <string name="planner_area_cross">Podwójna siatka (model 3D, 2× dłuższy lot)</string>
+    <string name="planner_area_tips" formatted="false">Ortofotomapa: −90°, pokrycie 75/65 %. Model 3D: −60…−70°, pokrycie 80/70 %, podwójna siatka.</string>
+    <string name="planner_area_replace">Zastąpić obecną trasę trasą fotograficzną obszaru?</string>
+    <string name="planner_area_result_title">Trasa wygenerowana</string>
+    <string name="planner_area_speed_limited">Prędkość obniżona do %1$.1f m/s, żeby aparat zdążył robić zdjęcia co %2$.0f s.</string>
 </resources>

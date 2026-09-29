@@ -3,10 +3,12 @@ package com.dronemini3.minimission
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.RectF
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
@@ -21,12 +23,18 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.dronemini3.minimission.databinding.ActivityPlannerBinding
+import com.dronemini3.minimission.mission.CameraSpec
 import com.dronemini3.minimission.mission.FinishAction
 import com.dronemini3.minimission.mission.GeoMath
+import com.dronemini3.minimission.mission.GeoPoint
 import com.dronemini3.minimission.mission.MissionEditor
 import com.dronemini3.minimission.mission.MissionJson
 import com.dronemini3.minimission.mission.MissionLimits
 import com.dronemini3.minimission.mission.MissionStore
+import com.dronemini3.minimission.mission.SurveyError
+import com.dronemini3.minimission.mission.SurveyParams
+import com.dronemini3.minimission.mission.SurveyPlan
+import com.dronemini3.minimission.mission.SurveyPlanner
 import com.dronemini3.minimission.mission.stats
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -37,19 +45,24 @@ import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.coalesce
 import org.maplibre.android.style.expressions.Expression.color
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.expressions.Expression.switchCase
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
@@ -67,14 +80,19 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * Planer trasy: mapa, dodawanie/edycja punktow, zapis/odczyt misji.
- * Cala logika edycji siedzi w [MissionEditor]; tu jest tylko mapa i UI.
+ * Planer trasy: mapa, punkty trasy, obszar do fotografowania, zapis/odczyt misji.
+ * Logika edycji i generowania tras siedzi w pakiecie mission (testowana na JVM); tu jest mapa i UI.
  */
 class PlannerActivity : AppCompatActivity() {
+
+    /** Co robi stukniecie w mape. */
+    private enum class Mode { NONE, POINTS, AREA }
 
     private lateinit var binding: ActivityPlannerBinding
     private lateinit var store: MissionStore
@@ -82,8 +100,14 @@ class PlannerActivity : AppCompatActivity() {
 
     private var map: MapLibreMap? = null
     private var style: Style? = null
+    private var mode = Mode.NONE
     private var moveMode = false
     private var satellite = false
+
+    /** Wierzcholki obszaru w trakcie edycji (tryb AREA). */
+    private val areaVertices = mutableListOf<GeoPoint>()
+    private var surveyParams = SurveyParams()
+    private var autoDirection = true
 
     private val prefs by lazy { getSharedPreferences("planner", MODE_PRIVATE) }
     private val draftFile by lazy { File(filesDir, "draft.json") }
@@ -98,6 +122,7 @@ class PlannerActivity : AppCompatActivity() {
         MapLibre.getInstance(this)
         binding = ActivityPlannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.applySystemBarPadding()
 
         store = MissionStore(filesDir)
         restoreState()
@@ -106,14 +131,22 @@ class PlannerActivity : AppCompatActivity() {
         binding.mapView.getMapAsync { m ->
             map = m
             m.uiSettings.isRotateGesturesEnabled = false // polnoc zawsze u gory - prosciej przy planowaniu
+            // Logo i atrybucja (wymagana licencja OSM) w prawym gornym rogu obok przyciskow,
+            // zeby nie chowaly sie pod dolnym panelem.
+            m.uiSettings.logoGravity = Gravity.TOP or Gravity.END
+            m.uiSettings.setLogoMargins(0, dp(6), dp(140), 0)
+            m.uiSettings.attributionGravity = Gravity.TOP or Gravity.END
+            m.uiSettings.setAttributionMargins(0, dp(6), dp(104), 0)
             restoreCamera(m)
             m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
                 style = s
+                localizeLabels(s)
                 setupLayers(s)
                 m.addOnMapClickListener { onMapClick(it) }
                 refresh()
                 updateDroneMarker(TelemetryMonitor.live.value)
-                if (hasLocationPermission()) enableLocation(centerOnFix = !prefs.contains(PREF_CAM_LAT))
+                // Centruj na telefonie, dopoki uzytkownik nie przyblizyl mapy recznie (np. pierwszy start).
+                if (hasLocationPermission()) enableLocation(centerOnFix = m.cameraPosition.zoom < 10)
                 else requestLocationPermission()
             }
         }
@@ -132,16 +165,32 @@ class PlannerActivity : AppCompatActivity() {
                 .withProperties(visibility(if (satellite) Property.VISIBLE else Property.NONE))
         )
 
-        s.addSource(GeoJsonSource(SRC_ROUTE))
-        s.addSource(GeoJsonSource(SRC_WAYPOINTS))
-        s.addSource(GeoJsonSource(SRC_AIRCRAFT))
+        listOf(SRC_AREA, SRC_AREA_VERTICES, SRC_ROUTE, SRC_WAYPOINTS, SRC_AIRCRAFT).forEach { s.addSource(GeoJsonSource(it)) }
 
-        s.addLayer(LineLayer(LYR_ROUTE, SRC_ROUTE).withProperties(lineColor(ROUTE_COLOR), lineWidth(3f)))
+        // Obszar: polprzezroczyste wypelnienie + przerywany obrys + narozniki.
+        s.addLayer(FillLayer(LYR_AREA_FILL, SRC_AREA).withProperties(fillColor(AREA_COLOR), fillOpacity(0.2f)))
+        s.addLayer(
+            LineLayer(LYR_AREA_LINE, SRC_AREA)
+                .withProperties(lineColor(AREA_COLOR), lineWidth(2f), lineDasharray(arrayOf(2f, 2f)))
+        )
+        s.addLayer(
+            CircleLayer(LYR_AREA_VERTICES, SRC_AREA_VERTICES).withProperties(
+                circleRadius(6f), circleColor(AREA_COLOR), circleStrokeWidth(1.5f), circleStrokeColor(Color.WHITE),
+            )
+        )
+
+        // Trasa: odcinki ze zdjeciami na zielono, przeloty na zolto.
+        s.addLayer(
+            LineLayer(LYR_ROUTE, SRC_ROUTE).withProperties(
+                lineColor(switchCase(eq(get("photo"), literal(true)), color(PHOTO_LEG_COLOR), color(ROUTE_COLOR))),
+                lineWidth(2.5f),
+            )
+        )
         s.addLayer(
             CircleLayer(LYR_WAYPOINTS, SRC_WAYPOINTS).withProperties(
-                circleRadius(13f),
+                circleRadius(9f),
                 circleColor(switchCase(eq(get("selected"), literal(true)), color(SELECTED_COLOR), color(WAYPOINT_COLOR))),
-                circleStrokeWidth(2f),
+                circleStrokeWidth(1.5f),
                 circleStrokeColor(Color.WHITE),
             )
         )
@@ -149,19 +198,26 @@ class PlannerActivity : AppCompatActivity() {
 
         s.addLayer(
             CircleLayer(LYR_AIRCRAFT, SRC_AIRCRAFT).withProperties(
-                circleRadius(11f),
+                circleRadius(9f),
                 circleColor(switchCase(eq(get("kind"), literal("drone")), color(DRONE_COLOR), color(HOME_COLOR))),
-                circleStrokeWidth(2f),
+                circleStrokeWidth(1.5f),
                 circleStrokeColor(Color.WHITE),
             )
         )
         s.addLayer(labelLayer(LYR_AIRCRAFT_LABELS, SRC_AIRCRAFT))
     }
 
+    /** Nazwy miejsc po polsku (name:pl), a gdy brak - nazwa lokalna. Numery drog zostaja bez zmian. */
+    private fun localizeLabels(s: Style) {
+        s.layers.filterIsInstance<SymbolLayer>()
+            .filter { it.textField.expression?.toString()?.contains("name:latin") == true }
+            .forEach { it.setProperties(textField(coalesce(get("name:pl"), get("name"), get("name:latin")))) }
+    }
+
     private fun labelLayer(id: String, source: String) = SymbolLayer(id, source).withProperties(
         textField(get("label")),
         textFont(arrayOf("Noto Sans Bold")),
-        textSize(12f),
+        textSize(10f),
         textColor(Color.WHITE),
         textAllowOverlap(true),
         textIgnorePlacement(true),
@@ -169,6 +225,11 @@ class PlannerActivity : AppCompatActivity() {
 
     private fun onMapClick(point: LatLng): Boolean {
         val m = map ?: return false
+        if (mode == Mode.AREA) {
+            areaVertices += GeoPoint(point.latitude, point.longitude)
+            refresh()
+            return true
+        }
         if (moveMode) {
             editor.moveSelected(point.latitude, point.longitude)
             moveMode = false
@@ -180,7 +241,7 @@ class PlannerActivity : AppCompatActivity() {
         val hit = m.queryRenderedFeatures(RectF(p.x - r, p.y - r, p.x + r, p.y + r), LYR_WAYPOINTS).firstOrNull()
         when {
             hit != null -> editor.select(hit.getNumberProperty("idx").toInt())
-            binding.btnAddMode.isChecked ->
+            mode == Mode.POINTS ->
                 if (!editor.add(point.latitude, point.longitude)) toast(getString(R.string.planner_max_waypoints))
             else -> editor.select(null)
         }
@@ -188,57 +249,99 @@ class PlannerActivity : AppCompatActivity() {
         return true
     }
 
-    /** Przerysowuje trase na mapie i odswieza panele. */
+    /** Przerysowuje mape i odswieza panele. */
     private fun refresh() {
-        val wps = editor.waypoints
         style?.let { s ->
-            s.getSourceAs<GeoJsonSource>(SRC_WAYPOINTS)?.setGeoJson(
-                FeatureCollection.fromFeatures(wps.mapIndexed { i, wp ->
-                    Feature.fromGeometry(Point.fromLngLat(wp.lng, wp.lat)).apply {
-                        addNumberProperty("idx", i)
-                        addStringProperty("label", (i + 1).toString())
-                        addBooleanProperty("selected", i == editor.selected)
-                    }
-                })
-            )
-            s.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(
-                FeatureCollection.fromFeatures(
-                    if (wps.size < 2) emptyList()
-                    else listOf(Feature.fromGeometry(LineString.fromLngLats(wps.map { Point.fromLngLat(it.lng, it.lat) })))
-                )
-            )
+            drawRoute(s)
+            drawArea(s)
         }
         binding.tvStats.text = statsText()
-        updateWaypointPanel()
-        binding.btnAddMode.setText(if (binding.btnAddMode.isChecked) R.string.planner_add_on else R.string.planner_add_off)
+        updateBottomPanel()
+        saveDraft()
+        binding.btnAddMode.backgroundTintList = ColorStateList.valueOf(if (mode == Mode.POINTS) ACTIVE_COLOR else IDLE_COLOR)
+        binding.btnAreaMode.backgroundTintList = ColorStateList.valueOf(if (mode == Mode.AREA) AREA_ACTIVE_COLOR else IDLE_COLOR)
     }
 
+    private fun drawRoute(s: Style) {
+        val wps = editor.waypoints
+        s.getSourceAs<GeoJsonSource>(SRC_WAYPOINTS)?.setGeoJson(
+            FeatureCollection.fromFeatures(wps.mapIndexed { i, wp ->
+                Feature.fromGeometry(Point.fromLngLat(wp.lng, wp.lat)).apply {
+                    addNumberProperty("idx", i)
+                    addStringProperty("label", (i + 1).toString())
+                    addBooleanProperty("selected", i == editor.selected)
+                }
+            })
+        )
+        s.getSourceAs<GeoJsonSource>(SRC_ROUTE)?.setGeoJson(
+            FeatureCollection.fromFeatures(wps.zipWithNext { a, b ->
+                Feature.fromGeometry(
+                    LineString.fromLngLats(listOf(Point.fromLngLat(a.lng, a.lat), Point.fromLngLat(b.lng, b.lat)))
+                ).apply { addBooleanProperty("photo", b.photoIntervalM != null) }
+            })
+        )
+    }
+
+    /** W trybie obszaru rysuje edytowane wierzcholki, poza nim - obszar zapisany w misji. */
+    private fun drawArea(s: Style) {
+        val polygon = if (mode == Mode.AREA) areaVertices else editor.mission.survey?.polygon.orEmpty()
+        val ring = polygon.map { Point.fromLngLat(it.lng, it.lat) }
+        s.getSourceAs<GeoJsonSource>(SRC_AREA)?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                when {
+                    ring.size >= 3 -> listOf(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring + ring.first()))))
+                    ring.size == 2 -> listOf(Feature.fromGeometry(LineString.fromLngLats(ring)))
+                    else -> emptyList()
+                }
+            )
+        )
+        s.getSourceAs<GeoJsonSource>(SRC_AREA_VERTICES)?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                if (mode == Mode.AREA) ring.map { Feature.fromGeometry(it) } else emptyList()
+            )
+        )
+    }
+
+    /** Kompaktowe podsumowanie: 2 linie + podpowiedz, gdy pusto. */
     private fun statsText(): String {
         val m = editor.mission
         val s = m.stats()
         return buildString {
-            appendLine("Misja:    ${m.name.ifBlank { "(bez nazwy)" }}")
-            appendLine("Punkty:   ${s.waypointCount}")
-            appendLine("Trasa:    ${formatDistance(s.distance)}")
-            appendLine("Czas:     ${formatDuration(s.durationSec)}")
-            appendLine("Maks. wys: ${s.maxAltitude.toInt()} / ${editor.maxAltitude.toInt()} m (limit)")
-            append("Koniec:   ${finishLabel(m.finishAction)}")
-            if (s.waypointCount == 0) append("\n\n${getString(R.string.planner_empty)}")
+            if (m.name.isNotBlank()) appendLine(m.name)
+            append("${s.waypointCount} pkt · ${formatDistance(s.distance)} · ${formatDuration(s.durationSec)}")
+            if (s.photoCount > 0) append(" · ${s.photoCount} zdj.")
+            append("\nmaks. ${s.maxAltitude.toInt()}/${editor.maxAltitude.toInt()} m · ${finishShort(m.finishAction)}")
+            when {
+                mode == Mode.AREA -> append("\n${getString(R.string.planner_area_hint)}")
+                s.waypointCount == 0 -> append("\n${getString(R.string.planner_empty)}")
+            }
         }
     }
 
-    private fun updateWaypointPanel() {
-        val i = editor.selected
+    private fun updateBottomPanel() {
         val wp = editor.selectedWaypoint
-        binding.panelWaypoint.visibility = if (wp != null) View.VISIBLE else View.GONE
-        if (i == null || wp == null) return
-        val leg = editor.waypoints.getOrNull(i - 1)?.let { prev ->
-            " | odc. ${formatDistance(GeoMath.distance(prev.lat, prev.lng, wp.lat, wp.lng))}"
-        } ?: ""
-        binding.tvWaypoint.text = String.format(
-            Locale.US, "#%d  %d m  %.0f m/s%s", i + 1, wp.altitude.toInt(), wp.speed, leg
-        )
-        binding.btnMove.alpha = if (moveMode) 0.5f else 1f
+        val i = editor.selected
+        val showArea = mode == Mode.AREA
+        val showWaypoint = !showArea && wp != null && i != null
+        binding.panelBottom.visibility = if (showArea || showWaypoint) View.VISIBLE else View.GONE
+        binding.areaButtons.visibility = if (showArea) View.VISIBLE else View.GONE
+        binding.waypointButtons.visibility = if (showWaypoint) View.VISIBLE else View.GONE
+
+        if (showArea) {
+            val ha = SurveyPlanner.area(areaVertices) / 10_000
+            binding.tvPanel.text = String.format(Locale.US, "Obszar: %d pkt · %.2f ha", areaVertices.size, ha)
+        } else if (showWaypoint) {
+            val leg = editor.waypoints.getOrNull(i!! - 1)?.let { prev ->
+                "\nodc. ${formatDistance(GeoMath.distance(prev.lat, prev.lng, wp!!.lat, wp.lng))}"
+            } ?: ""
+            val gimbal = wp!!.gimbalPitch?.let { "${it.roundToInt()}°" } ?: "—"
+            val photo = wp.photoIntervalM?.let { " · zdj./${it.roundToInt()} m" } ?: ""
+            binding.tvPanel.text = String.format(
+                Locale.US, "#%d  %d m · %.0f m/s · kam. %s%s%s",
+                i + 1, wp.altitude.toInt(), wp.speed, gimbal, photo, leg,
+            )
+            binding.btnMove.alpha = if (moveMode) 0.5f else 1f
+        }
     }
 
     private fun updateDroneMarker(t: Telemetry?) {
@@ -262,10 +365,8 @@ class PlannerActivity : AppCompatActivity() {
     // ---------- Przyciski ----------
 
     private fun setupButtons() = with(binding) {
-        btnAddMode.addOnCheckedChangeListener { _, _ ->
-            moveMode = false
-            refresh()
-        }
+        btnAddMode.setOnClickListener { setMode(if (mode == Mode.POINTS) Mode.NONE else Mode.POINTS) }
+        btnAreaMode.setOnClickListener { setMode(if (mode == Mode.AREA) Mode.NONE else Mode.AREA) }
         btnSatellite.setOnClickListener { setSatellite(!satellite) }
         btnMyLocation.setOnClickListener { centerOnMyLocation() }
         btnDrone.setOnClickListener { centerOnDrone() }
@@ -274,24 +375,42 @@ class PlannerActivity : AppCompatActivity() {
         btnSave.setOnClickListener { showSaveDialog() }
         btnLoad.setOnClickListener { showLoadDialog() }
         btnClear.setOnClickListener {
-            if (editor.waypoints.isEmpty()) return@setOnClickListener
-            AlertDialog.Builder(this@PlannerActivity)
-                .setMessage(R.string.planner_clear_confirm)
-                .setPositiveButton(android.R.string.ok) { _, _ -> editor.clear(); moveMode = false; refresh() }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            if (editor.waypoints.isEmpty() && editor.mission.survey == null) return@setOnClickListener
+            confirm(R.string.planner_clear_confirm) { editor.clear(); moveMode = false; refresh() }
         }
 
         btnAltDown.setOnClickListener { editor.changeSelectedAltitude(-ALT_STEP); refresh() }
         btnAltUp.setOnClickListener { editor.changeSelectedAltitude(ALT_STEP); refresh() }
         btnSpeedDown.setOnClickListener { editor.changeSelectedSpeed(-SPEED_STEP); refresh() }
         btnSpeedUp.setOnClickListener { editor.changeSelectedSpeed(SPEED_STEP); refresh() }
+        btnGimbalDown.setOnClickListener { editor.changeSelectedGimbal(-GIMBAL_STEP); refresh() }
+        btnGimbalUp.setOnClickListener { editor.changeSelectedGimbal(GIMBAL_STEP); refresh() }
         btnMove.setOnClickListener {
             moveMode = !moveMode
             if (moveMode) toast(getString(R.string.planner_move_hint))
             refresh()
         }
         btnDelete.setOnClickListener { editor.deleteSelected(); moveMode = false; refresh() }
+
+        btnAreaUndo.setOnClickListener { areaVertices.removeLastOrNull(); refresh() }
+        btnAreaParams.setOnClickListener { showSurveyParamsDialog() }
+        btnAreaGenerate.setOnClickListener { generateSurvey() }
+        btnAreaClear.setOnClickListener { areaVertices.clear(); refresh() }
+    }
+
+    private fun setMode(newMode: Mode) {
+        // Wejscie w tryb obszaru: edytujemy obszar zapisany w misji (jesli jest).
+        if (newMode == Mode.AREA && mode != Mode.AREA) {
+            areaVertices.clear()
+            editor.mission.survey?.let {
+                areaVertices += it.polygon
+                surveyParams = it.params
+            }
+            editor.select(null)
+        }
+        mode = newMode
+        moveMode = false
+        refresh()
     }
 
     private fun setSatellite(on: Boolean) {
@@ -322,41 +441,121 @@ class PlannerActivity : AppCompatActivity() {
     }
 
     private fun fitRoute() {
-        val wps = editor.waypoints
-        when (wps.size) {
+        val points = editor.waypoints.map { LatLng(it.lat, it.lng) } +
+            (if (mode == Mode.AREA) areaVertices else editor.mission.survey?.polygon.orEmpty()).map { LatLng(it.lat, it.lng) }
+        when (points.size) {
             0 -> toast(getString(R.string.planner_empty))
-            1 -> map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(wps[0].lat, wps[0].lng), 17.0))
+            1 -> map?.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 17.0))
             else -> {
-                val b = LatLngBounds.Builder().apply { wps.forEach { include(LatLng(it.lat, it.lng)) } }.build()
-                map?.animateCamera(CameraUpdateFactory.newLatLngBounds(b, dp(80)))
+                val b = LatLngBounds.Builder().apply { points.forEach { include(it) } }.build()
+                map?.animateCamera(CameraUpdateFactory.newLatLngBounds(b, dp(60)))
             }
         }
     }
 
-    // ---------- Dialogi ----------
+    // ---------- Obszar: parametry i generowanie ----------
+
+    private fun showSurveyParamsDialog() {
+        val form = Form()
+        val p = surveyParams
+        val alt = form.number(getString(R.string.planner_area_altitude), p.altitude)
+        val speed = form.number(getString(R.string.planner_area_speed), p.speed)
+        val pitch = form.number(getString(R.string.planner_area_pitch), p.gimbalPitch, signed = true)
+        val front = form.number(getString(R.string.planner_area_front), p.frontOverlap * 100)
+        val side = form.number(getString(R.string.planner_area_side), p.sideOverlap * 100)
+        val auto = form.check(getString(R.string.planner_area_auto_dir), autoDirection)
+        val dir = form.number(getString(R.string.planner_area_direction), p.directionDeg)
+        val cross = form.check(getString(R.string.planner_area_cross), p.crossGrid)
+        form.note(getString(R.string.planner_area_tips))
+
+        dir.isEnabled = !auto.isChecked
+        auto.setOnCheckedChangeListener { _, on -> dir.isEnabled = !on }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.planner_area_title)
+            .setView(form.view)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                autoDirection = auto.isChecked
+                surveyParams = SurveyParams(
+                    altitude = alt.number() ?: p.altitude,
+                    speed = speed.number() ?: p.speed,
+                    gimbalPitch = (pitch.number() ?: p.gimbalPitch)
+                        .coerceIn(MissionLimits.MIN_GIMBAL_PITCH, SurveyParams.MAX_SURVEY_PITCH),
+                    frontOverlap = ((front.number() ?: (p.frontOverlap * 100)) / 100)
+                        .coerceIn(SurveyParams.MIN_OVERLAP, SurveyParams.MAX_OVERLAP),
+                    sideOverlap = ((side.number() ?: (p.sideOverlap * 100)) / 100)
+                        .coerceIn(SurveyParams.MIN_OVERLAP, SurveyParams.MAX_OVERLAP),
+                    directionDeg = ((dir.number() ?: p.directionDeg) % 180 + 180) % 180,
+                    crossGrid = cross.isChecked,
+                )
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun generateSurvey() {
+        if (areaVertices.size < 3) {
+            toast(getString(R.string.planner_area_hint))
+            return
+        }
+        val hasManualRoute = editor.waypoints.isNotEmpty() && editor.mission.survey == null
+        if (hasManualRoute) confirm(R.string.planner_area_replace) { doGenerateSurvey() } else doGenerateSurvey()
+    }
+
+    private fun doGenerateSurvey() {
+        val params = if (autoDirection)
+            surveyParams.copy(directionDeg = SurveyPlanner.longestEdgeDirection(areaVertices))
+        else surveyParams
+        val result = try {
+            SurveyPlanner.generate(areaVertices, params, editor.maxAltitude)
+        } catch (e: SurveyError) {
+            toast(e.message ?: "")
+            return
+        }
+        surveyParams = params
+        editor.applySurvey(SurveyPlan(areaVertices.toList(), params), result.waypoints)
+        mode = Mode.NONE
+        refresh()
+        fitRoute()
+
+        val s = editor.mission.stats()
+        val summary = buildString {
+            appendLine(String.format(Locale.US, "Obszar: %.2f ha", result.areaM2 / 10_000))
+            appendLine("Linie: ${result.lineCount} · kierunek ${params.directionDeg.roundToInt()}°" +
+                if (params.crossGrid) " + ${(params.directionDeg + 90).roundToInt() % 180}°" else "")
+            appendLine(String.format(Locale.US, "Wysokość: %.0f m · kamera %.0f°", result.altitude, params.gimbalPitch))
+            appendLine(String.format(Locale.US, "Rozdzielczość: ok. %.1f cm/px", result.gsdCm))
+            appendLine(String.format(Locale.US, "Rozstaw linii: %.1f m · zdjęcie co %.1f m", result.lineSpacing, result.photoSpacing))
+            appendLine("Zdjęć: ok. ${s.photoCount}")
+            appendLine("Trasa: ${formatDistance(s.distance)} · czas ok. ${formatDuration(s.durationSec)}")
+            if (result.speedLimited) {
+                append("\n" + getString(R.string.planner_area_speed_limited, result.speed, CameraSpec.MINI_3.minPhotoIntervalSec))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.planner_area_result_title)
+            .setMessage(summary)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    // ---------- Dialogi misji ----------
 
     private fun showSettingsDialog() {
-        val pad = dp(20)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        fun label(text: String) = TextView(this).apply { this.text = text }.also { content.addView(it) }
-        fun numberField(value: Double) = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(value.toInt().toString())
-        }.also { content.addView(it) }
-
-        label(getString(R.string.planner_max_alt, MissionLimits.MIN_ALTITUDE.toInt(), MissionLimits.MAX_ALTITUDE.toInt()))
-        val maxAlt = numberField(editor.maxAltitude)
-        label(getString(R.string.planner_default_alt))
-        val alt = numberField(editor.defaultAltitude)
-        label(getString(R.string.planner_default_speed, MissionLimits.MIN_SPEED.toInt(), MissionLimits.MAX_SPEED.toInt()))
-        val speed = numberField(editor.defaultSpeed)
-        val applyAll = CheckBox(this).apply { setText(R.string.planner_apply_all) }.also { content.addView(it) }
-
-        label(getString(R.string.planner_finish))
-        val group = RadioGroup(this).also { content.addView(it) }
+        val form = Form()
+        val maxAlt = form.number(
+            getString(R.string.planner_max_alt, MissionLimits.MIN_ALTITUDE.toInt(), MissionLimits.MAX_ALTITUDE.toInt()),
+            editor.maxAltitude,
+        )
+        val alt = form.number(getString(R.string.planner_default_alt), editor.defaultAltitude)
+        val speed = form.number(
+            getString(R.string.planner_default_speed, MissionLimits.MIN_SPEED.toInt(), MissionLimits.MAX_SPEED.toInt()),
+            editor.defaultSpeed,
+        )
+        val applyAll = form.check(getString(R.string.planner_apply_all), false)
+        form.note(getString(R.string.planner_finish))
+        val group = RadioGroup(this).also { form.add(it) }
         val buttons = FinishAction.entries.associateWith { action ->
             RadioButton(this).apply {
                 id = View.generateViewId()
@@ -364,16 +563,16 @@ class PlannerActivity : AppCompatActivity() {
             }.also { group.addView(it) }
         }
         group.check(buttons.getValue(editor.mission.finishAction).id)
-        label(getString(R.string.planner_altitude_note)).setPadding(0, pad / 2, 0, 0)
+        form.note(getString(R.string.planner_altitude_note))
 
         AlertDialog.Builder(this)
             .setTitle(R.string.planner_settings_title)
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(form.view)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 // Najpierw limit - wysokosc domyslna jest do niego przycinana.
-                maxAlt.text.toString().replace(',', '.').toDoubleOrNull()?.let { reportLowered(editor.setMaxAltitude(it)) }
-                alt.text.toString().replace(',', '.').toDoubleOrNull()?.let { editor.defaultAltitude = it }
-                speed.text.toString().replace(',', '.').toDoubleOrNull()?.let { editor.defaultSpeed = it }
+                maxAlt.number()?.let { reportLowered(editor.setMaxAltitude(it)) }
+                alt.number()?.let { editor.defaultAltitude = it }
+                speed.number()?.let { editor.defaultSpeed = it }
                 if (applyAll.isChecked) editor.applyDefaultsToAll()
                 buttons.entries.firstOrNull { it.value.id == group.checkedRadioButtonId }
                     ?.let { editor.setFinishAction(it.key) }
@@ -388,17 +587,15 @@ class PlannerActivity : AppCompatActivity() {
             toast(getString(R.string.planner_empty))
             return
         }
+        val form = Form()
         val input = EditText(this).apply {
             setHint(R.string.planner_save_hint)
             setText(editor.mission.name)
             setSingleLine()
-        }
+        }.also { form.add(it) }
         AlertDialog.Builder(this)
             .setTitle(R.string.planner_save_title)
-            .setView(LinearLayout(this).apply {
-                setPadding(dp(20), dp(8), dp(20), 0)
-                addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            })
+            .setView(form.view)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
@@ -422,6 +619,7 @@ class PlannerActivity : AppCompatActivity() {
             .setItems(names.toTypedArray()) { _, which ->
                 try {
                     reportLowered(editor.load(store.load(names[which])))
+                    mode = Mode.NONE
                     moveMode = false
                     refresh()
                     fitRoute()
@@ -432,6 +630,49 @@ class PlannerActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    private fun confirm(messageRes: Int, onOk: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setMessage(messageRes)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onOk() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Prosty formularz do dialogow: etykieta + pole liczbowe / checkbox / notka. */
+    private inner class Form {
+        private val content = LinearLayout(this@PlannerActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val view = ScrollView(this@PlannerActivity).apply { addView(content) }
+
+        fun add(v: View) = content.addView(v)
+
+        fun number(label: String, value: Double, signed: Boolean = false): EditText {
+            note(label)
+            return EditText(this@PlannerActivity).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    (if (signed) InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+                setText(if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value))
+                textSize = 14f
+            }.also { add(it) }
+        }
+
+        fun check(label: String, checked: Boolean) = CheckBox(this@PlannerActivity).apply {
+            text = label
+            isChecked = checked
+            textSize = 13f
+        }.also { add(it) }
+
+        fun note(text: String) = TextView(this@PlannerActivity).apply {
+            this.text = text
+            textSize = 12f
+            setPadding(0, dp(6), 0, 0)
+        }.also { add(it) }
+    }
+
+    private fun EditText.number(): Double? = text.toString().replace(',', '.').toDoubleOrNull()
 
     // ---------- Lokalizacja telefonu ----------
 
@@ -466,6 +707,7 @@ class PlannerActivity : AppCompatActivity() {
         runCatching { if (draftFile.exists()) editor.load(MissionJson.fromJson(draftFile.readText())) }
         editor.defaultAltitude = prefs.getFloat(PREF_ALT, MissionLimits.DEFAULT_ALTITUDE.toFloat()).toDouble()
         editor.defaultSpeed = prefs.getFloat(PREF_SPEED, MissionLimits.DEFAULT_SPEED.toFloat()).toDouble()
+        editor.mission.survey?.let { surveyParams = it.params }
         setSatellite(prefs.getBoolean(PREF_SATELLITE, false))
     }
 
@@ -477,9 +719,16 @@ class PlannerActivity : AppCompatActivity() {
         m.cameraPosition = CameraPosition.Builder().target(target).zoom(zoom).build()
     }
 
-    /** Szkic zapisywany przy kazdym wyjsciu z ekranu - niezapisana trasa nie ginie. */
-    private fun saveState() {
+    /**
+     * Szkic zapisywany po kazdej zmianie (wolane z [refresh]) - przetrwa tez zabicie procesu
+     * bez onPause (awaria, reinstalacja, system). Plik ma ulamek KB, wiec zapis nic nie kosztuje.
+     */
+    private fun saveDraft() {
         runCatching { draftFile.writeText(MissionJson.toJson(editor.mission)) }
+    }
+
+    private fun saveState() {
+        saveDraft()
         prefs.edit().apply {
             putFloat(PREF_MAX_ALT, editor.maxAltitude.toFloat())
             putFloat(PREF_ALT, editor.defaultAltitude.toFloat())
@@ -505,6 +754,12 @@ class PlannerActivity : AppCompatActivity() {
         }
     )
 
+    private fun finishShort(a: FinishAction) = when (a) {
+        FinishAction.RETURN_HOME -> "RTH"
+        FinishAction.HOVER -> "zawis"
+        FinishAction.LAND -> "lądow."
+    }
+
     private fun formatDistance(m: Double) =
         if (m < 1000) "${m.toInt()} m" else String.format(Locale.US, "%.2f km", m / 1000)
 
@@ -513,12 +768,12 @@ class PlannerActivity : AppCompatActivity() {
         return "%d:%02d".format(s / 60, s % 60)
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
     /** Informuje, ze punkty trasy zostaly obnizone do limitu wysokosci. */
     private fun reportLowered(count: Int) {
         if (count > 0) toast(getString(R.string.planner_lowered, count, editor.maxAltitude.toInt()))
     }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
@@ -542,10 +797,15 @@ class PlannerActivity : AppCompatActivity() {
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
         private const val SRC_SATELLITE = "sat-src"
+        private const val SRC_AREA = "area-src"
+        private const val SRC_AREA_VERTICES = "area-vertices-src"
         private const val SRC_ROUTE = "route-src"
         private const val SRC_WAYPOINTS = "wp-src"
         private const val SRC_AIRCRAFT = "aircraft-src"
         private const val LYR_SATELLITE = "sat"
+        private const val LYR_AREA_FILL = "area-fill"
+        private const val LYR_AREA_LINE = "area-line"
+        private const val LYR_AREA_VERTICES = "area-vertices"
         private const val LYR_ROUTE = "route"
         private const val LYR_WAYPOINTS = "wp"
         private const val LYR_WAYPOINT_LABELS = "wp-labels"
@@ -553,14 +813,20 @@ class PlannerActivity : AppCompatActivity() {
         private const val LYR_AIRCRAFT_LABELS = "aircraft-labels"
 
         private val ROUTE_COLOR = Color.parseColor("#FFC107")
+        private val PHOTO_LEG_COLOR = Color.parseColor("#00E676")
+        private val AREA_COLOR = Color.parseColor("#FF6D00")
         private val WAYPOINT_COLOR = Color.parseColor("#1E88E5")
         private val SELECTED_COLOR = Color.parseColor("#E53935")
         private val DRONE_COLOR = Color.parseColor("#D81B60")
         private val HOME_COLOR = Color.parseColor("#43A047")
+        private val ACTIVE_COLOR = Color.parseColor("#2E7D32")
+        private val AREA_ACTIVE_COLOR = Color.parseColor("#E65100")
+        private val IDLE_COLOR = Color.parseColor("#CC263238")
 
         private const val TOUCH_RADIUS_DP = 20
         private const val ALT_STEP = 5.0
         private const val SPEED_STEP = 1.0
+        private const val GIMBAL_STEP = 15.0
         private val POLAND_CENTER = LatLng(52.0, 19.4)
 
         private const val PREF_MAX_ALT = "maxAltitude"
