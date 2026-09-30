@@ -49,6 +49,15 @@ class MissionEditor(initial: Mission = Mission()) {
     fun changeSelectedSpeed(delta: Double) =
         updateSelected { it.copy(speed = MissionLimits.clampSpeed(it.speed + delta)) }
 
+    /** Ustawia zdjecia na odcinku DO zaznaczonego punktu (null = brak) i zdjecie w punkcie. */
+    fun setSelectedPhotos(intervalM: Double?, intervalSec: Double?, atWaypoint: Boolean) = updateSelected {
+        it.copy(
+            photoIntervalM = intervalM?.takeIf { v -> v > 0 },
+            photoIntervalSec = intervalSec?.takeIf { v -> v > 0 },
+            photoAtWaypoint = atWaypoint,
+        )
+    }
+
     /** Zmienia nachylenie kamery; punkt bez ustawionego kata startuje od 0 (poziomo). */
     fun changeSelectedGimbal(delta: Double) =
         updateSelected { it.copy(gimbalPitch = MissionLimits.clampGimbalPitch((it.gimbalPitch ?: 0.0) + delta)) }

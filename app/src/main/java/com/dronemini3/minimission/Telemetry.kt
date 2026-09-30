@@ -81,9 +81,19 @@ object TelemetryMonitor {
     private var current = Telemetry()
     private var running = false
 
+    /** Czas (SystemClock.elapsedRealtime) ostatniej aktualizacji dowolnego pola - do wykrywania zamrozonej telemetrii. */
+    @Volatile
+    var lastUpdateMs = 0L
+        private set
+
+    /** Biezacy stan bez czekania na LiveData (dla petli sterowania). */
+    @Synchronized
+    fun latest(): Telemetry = current
+
     @Synchronized
     private fun update(transform: (Telemetry) -> Telemetry) {
         current = transform(current)
+        lastUpdateMs = android.os.SystemClock.elapsedRealtime()
         live.postValue(current)
     }
 

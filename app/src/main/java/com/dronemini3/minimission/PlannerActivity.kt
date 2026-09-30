@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.RectF
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -143,6 +144,7 @@ class PlannerActivity : AppCompatActivity() {
                 localizeLabels(s)
                 setupLayers(s)
                 m.addOnMapClickListener { onMapClick(it) }
+                m.addOnMapLongClickListener { startSimulatorAt(it); true }
                 refresh()
                 updateDroneMarker(TelemetryMonitor.live.value)
                 // Centruj na telefonie, dopoki uzytkownik nie przyblizyl mapy recznie (np. pierwszy start).
@@ -153,6 +155,7 @@ class PlannerActivity : AppCompatActivity() {
 
         setupButtons()
         TelemetryMonitor.live.observe(this) { updateDroneMarker(it) }
+        MissionRunner.status.observe(this) { updateFlightUi(it) }
         refresh()
     }
 
@@ -225,6 +228,7 @@ class PlannerActivity : AppCompatActivity() {
 
     private fun onMapClick(point: LatLng): Boolean {
         val m = map ?: return false
+        if (MissionRunner.status.value?.isActive == true) return true // w trakcie lotu mapa tylko do podgladu
         if (mode == Mode.AREA) {
             areaVertices += GeoPoint(point.latitude, point.longitude)
             refresh()
@@ -277,7 +281,7 @@ class PlannerActivity : AppCompatActivity() {
             FeatureCollection.fromFeatures(wps.zipWithNext { a, b ->
                 Feature.fromGeometry(
                     LineString.fromLngLats(listOf(Point.fromLngLat(a.lng, a.lat), Point.fromLngLat(b.lng, b.lat)))
-                ).apply { addBooleanProperty("photo", b.photoIntervalM != null) }
+                ).apply { addBooleanProperty("photo", b.photoIntervalM != null || b.photoIntervalSec != null) }
             })
         )
     }
@@ -335,7 +339,9 @@ class PlannerActivity : AppCompatActivity() {
                 "\nodc. ${formatDistance(GeoMath.distance(prev.lat, prev.lng, wp!!.lat, wp.lng))}"
             } ?: ""
             val gimbal = wp!!.gimbalPitch?.let { "${it.roundToInt()}°" } ?: "—"
-            val photo = wp.photoIntervalM?.let { " · zdj./${it.roundToInt()} m" } ?: ""
+            val photo = (wp.photoIntervalM?.let { " · zdj./${it.roundToInt()} m" } ?: "") +
+                (wp.photoIntervalSec?.let { " · zdj./${it.roundToInt()} s" } ?: "") +
+                (if (wp.photoAtWaypoint) " · zdj. w pkt" else "")
             binding.tvPanel.text = String.format(
                 Locale.US, "#%d  %d m · %.0f m/s · kam. %s%s%s",
                 i + 1, wp.altitude.toInt(), wp.speed, gimbal, photo, leg,
@@ -391,6 +397,11 @@ class PlannerActivity : AppCompatActivity() {
             refresh()
         }
         btnDelete.setOnClickListener { editor.deleteSelected(); moveMode = false; refresh() }
+
+        btnPhotos.setOnClickListener { showPhotosDialog() }
+        btnFly.setOnClickListener { showPreflight() }
+        btnFlightStop.setOnClickListener { MissionRunner.stop() }
+        btnFlightRth.setOnClickListener { MissionRunner.returnHome() }
 
         btnAreaUndo.setOnClickListener { areaVertices.removeLastOrNull(); refresh() }
         btnAreaParams.setOnClickListener { showSurveyParamsDialog() }
@@ -451,6 +462,129 @@ class PlannerActivity : AppCompatActivity() {
                 map?.animateCamera(CameraUpdateFactory.newLatLngBounds(b, dp(60)))
             }
         }
+    }
+
+    /** Zdjecia na odcinku do zaznaczonego punktu: brak / co X m / co X s, plus zdjecie w punkcie. */
+    private fun showPhotosDialog() {
+        val i = editor.selected ?: return
+        val wp = editor.selectedWaypoint ?: return
+        val form = Form()
+        val group = RadioGroup(this).also { form.add(it) }
+        fun radio(textRes: Int) = RadioButton(this).apply {
+            id = View.generateViewId()
+            setText(textRes)
+        }.also { group.addView(it) }
+        val none = radio(R.string.planner_photos_none)
+        val byDistance = radio(R.string.planner_photos_distance)
+        val byTime = radio(R.string.planner_photos_time)
+        val value = form.number(getString(R.string.planner_photos_value), wp.photoIntervalM ?: wp.photoIntervalSec ?: 10.0)
+        group.check(
+            when {
+                wp.photoIntervalM != null -> byDistance.id
+                wp.photoIntervalSec != null -> byTime.id
+                else -> none.id
+            }
+        )
+        val atWaypoint = form.check(getString(R.string.planner_photos_at_wp), wp.photoAtWaypoint)
+
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.planner_photos_title, i + 1))
+            .setView(form.view)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val x = value.number()?.takeIf { it > 0 }
+                val minSec = CameraSpec.MINI_3.minPhotoIntervalSec
+                editor.setSelectedPhotos(
+                    intervalM = if (group.checkedRadioButtonId == byDistance.id) x else null,
+                    intervalSec = if (group.checkedRadioButtonId == byTime.id) x?.coerceAtLeast(minSec) else null,
+                    atWaypoint = atWaypoint.isChecked,
+                )
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // ---------- Lot ----------
+
+    private fun showPreflight() {
+        if (MissionRunner.status.value?.isActive == true) return
+        val simulator = runCatching { SimulatorControl.isEnabled() }.getOrDefault(false)
+        val result = Preflight.check(
+            mission = editor.mission,
+            maxAltitude = editor.maxAltitude,
+            telemetry = TelemetryMonitor.latest(),
+            telemetryAgeMs = SystemClock.elapsedRealtime() - TelemetryMonitor.lastUpdateMs,
+            aircraftConnected = ConnectionState.aircraftConnected.value == true,
+            axes = MissionRunner.axes,
+            simulator = simulator,
+        )
+        val s = editor.mission.stats()
+        val message = buildString {
+            appendLine(if (simulator) "Tryb: SYMULATOR" else "Tryb: LOT RZECZYWISTY")
+            appendLine("${s.waypointCount} pkt · ${formatDistance(s.distance)} · ok. ${formatDuration(s.durationSec)} · maks. ${s.maxAltitude.toInt()} m")
+            if (s.photoCount > 0) appendLine("Zdjęć: ok. ${s.photoCount}")
+            appendLine("Na koniec: ${finishLabel(editor.mission.finishAction)}")
+            if (result.errors.isNotEmpty()) {
+                appendLine()
+                result.errors.forEach { appendLine("✗ $it") }
+            }
+            if (result.warnings.isNotEmpty()) {
+                appendLine()
+                result.warnings.forEach { appendLine("⚠ $it") }
+            }
+            appendLine()
+            append(getString(R.string.flight_safety))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.flight_preflight_title)
+            .setMessage(message)
+            .apply {
+                if (result.canStart) setPositiveButton(R.string.flight_go) { _, _ ->
+                    setMode(Mode.NONE)
+                    editor.select(null)
+                    MissionRunner.start(editor.mission)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Przytrzymanie palca na mapie: symulator DJI w tym miejscu (zeby testowac misje tam, gdzie je zaplanowano). */
+    private fun startSimulatorAt(point: LatLng) {
+        if (MissionRunner.status.value?.isActive == true) return
+        if (ConnectionState.aircraftConnected.value != true) {
+            toast(getString(R.string.sim_needs_drone))
+            return
+        }
+        if (runCatching { SimulatorControl.isEnabled() }.getOrDefault(false)) {
+            toast(getString(R.string.sim_already_on))
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(R.string.sim_here_confirm)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                SimulatorControl.start(point.latitude to point.longitude)
+                toast(getString(R.string.sim_header))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** W trakcie lotu: panel ze statusem + STOP/RTH, edycja ukryta. Po locie zostaje wynik i RTH. */
+    private fun updateFlightUi(s: MissionRunner.Status) {
+        val active = s.isActive
+        val show = active || (s.state != MissionRunner.State.IDLE && s.text.isNotEmpty())
+        binding.panelFlight.visibility = if (show) View.VISIBLE else View.GONE
+        binding.btnFlightStop.visibility = if (active) View.VISIBLE else View.GONE
+        // RTH ma sens tylko w powietrzu - na ziemi (np. po nieudanym starcie) tylko mylil.
+        val flying = TelemetryMonitor.latest().isFlying == true
+        binding.btnFlightRth.visibility = if (active || flying) View.VISIBLE else View.GONE
+        binding.sideColumn.visibility = if (active) View.GONE else View.VISIBLE
+        val photos = if (s.photosOk + s.photosFailed > 0) {
+            "\nZdjęcia: ${s.photosOk}" + if (s.photosFailed > 0) " (błędy: ${s.photosFailed})" else ""
+        } else ""
+        binding.tvFlight.text = s.text + photos
+        if (active) binding.panelBottom.visibility = View.GONE else refresh()
     }
 
     // ---------- Obszar: parametry i generowanie ----------
@@ -782,7 +916,15 @@ class PlannerActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); binding.mapView.onStart() }
     override fun onResume() { super.onResume(); binding.mapView.onResume() }
     override fun onPause() { saveState(); binding.mapView.onPause(); super.onPause() }
-    override fun onStop() { binding.mapView.onStop(); super.onStop() }
+    override fun onStop() {
+        // Aplikacja zniknela z ekranu w trakcie lotu (inna aplikacja, przycisk Home) -> uzytkownik
+        // nie widzi przycisku STOP, wiec zatrzymujemy misje: dron wisi, steruje pilot.
+        if (!isChangingConfigurations && MissionRunner.status.value?.isActive == true) {
+            MissionRunner.stop(getString(R.string.flight_stopped_background))
+        }
+        binding.mapView.onStop()
+        super.onStop()
+    }
     override fun onLowMemory() { super.onLowMemory(); binding.mapView.onLowMemory() }
     override fun onDestroy() { binding.mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(outState: Bundle) {

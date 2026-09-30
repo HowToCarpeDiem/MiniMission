@@ -2,6 +2,8 @@ package com.dronemini3.minimission
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import androidx.appcompat.app.AlertDialog
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.dronemini3.minimission.databinding.ActivityMainBinding
@@ -46,5 +48,37 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnSimStop.setOnClickListener { SimulatorControl.stop() }
         binding.btnOpenPlanner.setOnClickListener { startActivity(Intent(this, PlannerActivity::class.java)) }
+
+        // Test osi Virtual Stick - tylko w symulatorze; bez niego misje sa zablokowane.
+        binding.btnAxisTest.setOnClickListener {
+            if (ConnectionState.aircraftConnected.value != true) {
+                Toast.makeText(this, R.string.sim_needs_drone, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this)
+                .setMessage(R.string.axis_test_confirm)
+                .setPositiveButton(android.R.string.ok) { _, _ -> MissionRunner.runAxisTest() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        binding.btnRunnerStop.setOnClickListener { MissionRunner.stop() }
+        val updateRunner = {
+            val s = MissionRunner.status.value
+            val axes = MissionRunner.axesLive.value
+            val axesText = axes?.let { getString(R.string.axis_ok, it.describe()) } ?: getString(R.string.axis_none)
+            binding.tvRunner.text = if (s == null || s.text.isEmpty()) axesText else "$axesText\n${s.text}"
+            binding.btnRunnerStop.visibility = if (s?.isActive == true) View.VISIBLE else View.GONE
+        }
+        MissionRunner.status.observe(this) { updateRunner() }
+        // Test osi uruchomiony z tego ekranu - przy wyjsciu z aplikacji zatrzymujemy go (dron wisi).
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                val s = MissionRunner.status.value
+                if (!isChangingConfigurations && s?.isActive == true && s.state == MissionRunner.State.AXIS_TEST) {
+                    MissionRunner.stop(getString(R.string.flight_stopped_background))
+                }
+            }
+        })
+        MissionRunner.axesLive.observe(this) { updateRunner() }
     }
 }

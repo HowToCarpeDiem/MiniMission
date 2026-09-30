@@ -2,7 +2,8 @@
 <!-- Planer trasy: mapa na calym ekranie + kompaktowe nakladki. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:keepScreenOn="true">
 
     <org.maplibre.android.maps.MapView
         android:id="@+id/mapView"
@@ -38,6 +39,7 @@
 
             <Button android:id="@+id/btnAddMode" style="@style/PlannerSideButton" android:text="@string/planner_mode_points" />
             <Button android:id="@+id/btnAreaMode" style="@style/PlannerSideButton" android:text="@string/planner_mode_area" />
+            <Button android:id="@+id/btnFly" style="@style/PlannerSideButton" android:text="@string/flight_start" android:backgroundTint="#1565C0" />
             <Button android:id="@+id/btnSatellite" style="@style/PlannerSideButton" android:text="@string/planner_satellite" />
             <Button android:id="@+id/btnMyLocation" style="@style/PlannerSideButton" android:text="@string/planner_my_location" />
             <Button android:id="@+id/btnDrone" style="@style/PlannerSideButton" android:text="@string/planner_drone" />
@@ -85,6 +87,7 @@
             <Button android:id="@+id/btnSpeedUp" style="@style/PlannerSmallButton" android:text="@string/planner_speed_up" />
             <Button android:id="@+id/btnGimbalDown" style="@style/PlannerSmallButton" android:text="@string/planner_gimbal_down" />
             <Button android:id="@+id/btnGimbalUp" style="@style/PlannerSmallButton" android:text="@string/planner_gimbal_up" />
+            <Button android:id="@+id/btnPhotos" style="@style/PlannerSmallButton" android:text="@string/planner_photos" />
             <Button android:id="@+id/btnMove" style="@style/PlannerSmallButton" android:text="@string/planner_move" />
             <Button android:id="@+id/btnDelete" style="@style/PlannerSmallButton" android:text="@string/planner_delete" />
         </LinearLayout>
@@ -102,6 +105,48 @@
             <Button android:id="@+id/btnAreaGenerate" style="@style/PlannerSmallButton" android:text="@string/planner_area_generate" />
             <Button android:id="@+id/btnAreaClear" style="@style/PlannerSmallButton" android:text="@string/planner_area_clear" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Panel lotu: widoczny w trakcie misji, zastepuje edycje -->
+    <LinearLayout
+        android:id="@+id/panelFlight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/panel_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvFlight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:maxWidth="320dp"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnFlightStop"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:backgroundTint="#C62828"
+            android:text="@string/flight_stop"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnFlightRth"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#EF6C00"
+            android:text="@string/flight_rth"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView

@@ -1,0 +1,194 @@
+package com.dronemini3.minimission.mission
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+
+/**
+ * Testy nawigacji na prostym modelu drona: predkosc dazy do zadanej z opoznieniem (tau),
+ * pozycja calkowana co [dt]. Wystarcza, zeby sprawdzic logike - nie aerodynamike.
+ */
+class MissionControllerTest {
+
+    private val lat0 = 52.0
+    private val lng0 = 21.0
+    private val mPerDegLat = 111_195.0
+    private val mPerDegLng = 111_195.0 * cos(Math.toRadians(lat0))
+
+    /** Punkt [north] m na polnoc i [east] m na wschod od (lat0, lng0). */
+    private fun at(north: Double, east: Double, alt: Double = 30.0, speed: Double = 5.0) =
+        Waypoint(lat0 + north / mPerDegLat, lng0 + east / mPerDegLng, alt, speed)
+
+    private data class Photo(val t: Double, val north: Double, val east: Double, val speed: Double)
+
+    private class Run(
+        val finished: Boolean,
+        val visited: List<Int>,
+        val photos: List<Photo>,
+        val gimbal: List<Double>,
+        val maxHSpeed: Double,
+        val maxVSpeed: Double,
+        val track: List<DoubleArray>, // [t, north, east, alt, phaseOrdinal]
+        val time: Double,
+    )
+
+    private fun simulate(
+        wps: List<Waypoint>,
+        startAlt: Double = 1.2,
+        dt: Double = 0.1,
+        tau: Double = 0.5,
+        maxTime: Double = 1800.0,
+    ): Run {
+        val c = MissionController(wps)
+        var n = 0.0; var e = 0.0; var alt = startAlt
+        var vn = 0.0; var ve = 0.0; var vu = 0.0
+        var t = 0.0
+        val visited = mutableListOf<Int>()
+        val photos = mutableListOf<Photo>()
+        val gimbal = mutableListOf<Double>()
+        val track = mutableListOf<DoubleArray>()
+        var maxH = 0.0; var maxV = 0.0
+        while (t < maxTime && !c.isFinished) {
+            val out = c.update(AircraftState(lat0 + n / mPerDegLat, lng0 + e / mPerDegLng, alt, 0.0, t))
+            if (visited.lastOrNull() != out.targetIndex) visited += out.targetIndex
+            out.actions.forEach {
+                when (it) {
+                    MissionAction.TakePhoto -> photos += Photo(t, n, e, hypot(vn, ve))
+                    is MissionAction.SetGimbal -> gimbal += it.pitch
+                }
+            }
+            maxH = maxOf(maxH, hypot(out.command.north, out.command.east))
+            maxV = maxOf(maxV, abs(out.command.up))
+            val k = dt / tau
+            vn += (out.command.north - vn) * k
+            ve += (out.command.east - ve) * k
+            vu += (out.command.up - vu) * k
+            n += vn * dt; e += ve * dt; alt += vu * dt
+            track += doubleArrayOf(t, n, e, alt, out.phase.ordinal.toDouble())
+            t += dt
+        }
+        return Run(c.isFinished, visited, photos, gimbal, maxH, maxV, track, t)
+    }
+
+    @Test
+    fun `visits all waypoints in order and finishes near the last one`() {
+        val wps = listOf(at(0.0, 50.0), at(60.0, 50.0), at(60.0, -20.0, alt = 40.0), at(0.0, 0.0))
+        val r = simulate(wps)
+        assertTrue(r.finished)
+        assertEquals(listOf(0, 1, 2, 3), r.visited)
+        val last = r.track.last()
+        assertTrue("koniec ${last[1]}, ${last[2]}", hypot(last[1], last[2]) < 2.0)
+        assertEquals(30.0, last[3], 1.5)
+    }
+
+    @Test
+    fun `climbs vertically before moving horizontally`() {
+        val r = simulate(listOf(at(0.0, 100.0, alt = 40.0)))
+        val climbing = r.track.filter { it[4].toInt() == MissionPhase.CLIMB.ordinal }
+        assertTrue(climbing.isNotEmpty())
+        climbing.forEach { assertTrue("dryf w czasie wznoszenia", hypot(it[1], it[2]) < 0.5) }
+        // Pierwszy wyrazny ruch poziomy dopiero blisko wysokosci punktu.
+        val firstMove = r.track.first { hypot(it[1], it[2]) > 1.0 }
+        assertTrue("wysokosc przy starcie dolotu: ${firstMove[3]}", firstMove[3] > 38.0)
+    }
+
+    @Test
+    fun `when above first waypoint holds altitude during transit and descends over it`() {
+        val r = simulate(listOf(at(0.0, 100.0, alt = 20.0)), startAlt = 50.0)
+        assertTrue(r.finished)
+        // W polowie drogi dron nadal jest wysoko.
+        val mid = r.track.first { it[2] > 50.0 }
+        assertTrue("wysokosc w polowie: ${mid[3]}", mid[3] > 45.0)
+        assertEquals(20.0, r.track.last()[3], 1.5)
+    }
+
+    @Test
+    fun `respects leg speed and vertical limit`() {
+        val wps = listOf(at(0.0, 0.0, alt = 30.0, speed = 3.0), at(0.0, 200.0, alt = 60.0, speed = 7.0))
+        val r = simulate(wps)
+        assertTrue(r.maxHSpeed <= 7.0 + 1e-9)
+        assertTrue(r.maxVSpeed <= 2.0 + 1e-9)
+    }
+
+    @Test
+    fun `survey photos keep spacing and count close to estimate`() {
+        val rect = listOf(
+            GeoPoint(lat0, lng0), GeoPoint(lat0, lng0 + 150 / mPerDegLng),
+            GeoPoint(lat0 + 80 / mPerDegLat, lng0 + 150 / mPerDegLng), GeoPoint(lat0 + 80 / mPerDegLat, lng0),
+        )
+        val survey = SurveyPlanner.generate(rect, SurveyParams(altitude = 40.0, speed = 5.0, directionDeg = 90.0))
+        val r = simulate(survey.waypoints, startAlt = 40.0)
+        assertTrue(r.finished)
+        val expected = Mission(waypoints = survey.waypoints).stats().photoCount
+        assertTrue("zdjec ${r.photos.size}, szacunek $expected", abs(r.photos.size - expected) <= survey.lineCount)
+        // Kolejne zdjecia nigdy blizej niz ~interwal (poza przejsciem miedzy liniami) i nie czesciej niz co 2 s.
+        r.photos.zipWithNext { a, b ->
+            assertTrue("odstep czasu ${b.t - a.t}", b.t - a.t >= 2.0 - 1e-9)
+            val d = hypot(b.north - a.north, b.east - a.east)
+            assertTrue("odstep $d < ${survey.photoSpacing}", d >= survey.photoSpacing * 0.95)
+        }
+    }
+
+    @Test
+    fun `time interval photos on a leg`() {
+        val wps = listOf(at(0.0, 0.0), at(0.0, 100.0).copy(photoIntervalSec = 3.0))
+        val r = simulate(wps, startAlt = 30.0)
+        assertTrue(r.photos.size >= 6)
+        r.photos.zipWithNext { a, b -> assertTrue(b.t - a.t >= 3.0 - 1e-9) }
+    }
+
+    @Test
+    fun `interval shorter than camera limit is stretched to 2 s`() {
+        val wps = listOf(at(0.0, 0.0), at(0.0, 100.0, speed = 10.0).copy(photoIntervalM = 5.0))
+        val r = simulate(wps, startAlt = 30.0)
+        r.photos.zipWithNext { a, b -> assertTrue(b.t - a.t >= 2.0 - 1e-9) }
+    }
+
+    @Test
+    fun `photo at waypoint is taken while hovering`() {
+        val wps = listOf(at(0.0, 0.0), at(0.0, 60.0).copy(photoAtWaypoint = true), at(0.0, 120.0))
+        val r = simulate(wps, startAlt = 30.0)
+        assertTrue(r.finished)
+        assertEquals(1, r.photos.size)
+        val p = r.photos.single()
+        assertEquals(60.0, p.east, 2.0)
+        assertTrue("predkosc przy zdjeciu ${p.speed}", p.speed < 0.5)
+    }
+
+    @Test
+    fun `no photos when none are configured`() {
+        val r = simulate(listOf(at(0.0, 0.0), at(0.0, 80.0), at(40.0, 80.0)))
+        assertTrue(r.photos.isEmpty())
+    }
+
+    @Test
+    fun `gimbal is set only when the angle changes`() {
+        val wps = listOf(
+            at(0.0, 0.0).copy(gimbalPitch = -90.0),
+            at(0.0, 30.0).copy(gimbalPitch = -90.0),
+            at(0.0, 60.0).copy(gimbalPitch = -45.0),
+            at(0.0, 90.0),
+        )
+        val r = simulate(wps, startAlt = 30.0)
+        assertEquals(listOf(-90.0, -45.0), r.gimbal)
+    }
+
+    @Test
+    fun `single waypoint mission finishes`() {
+        val r = simulate(listOf(at(10.0, 10.0)))
+        assertTrue(r.finished)
+        assertFalse(r.photos.isNotEmpty())
+    }
+
+    @Test
+    fun `yaw normalization`() {
+        assertEquals(0.0, MissionController.normalizeYaw(360.0), 1e-9)
+        assertEquals(-90.0, MissionController.normalizeYaw(270.0), 1e-9)
+        assertEquals(180.0, MissionController.normalizeYaw(-180.0), 1e-9)
+        assertEquals(90.0, MissionController.normalizeYaw(90.0), 1e-9)
+    }
+}

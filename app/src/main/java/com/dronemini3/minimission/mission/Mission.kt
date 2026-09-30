@@ -7,7 +7,9 @@ package com.dronemini3.minimission.mission
  * @param gimbalPitch nachylenie kamery na odcinku DO tego punktu [stopnie, -90 = pionowo w dol];
  *   null = bez zmiany.
  * @param photoIntervalM na odcinku DO tego punktu zdjecie na jego poczatku i potem co tyle metrow;
- *   null = bez zdjec.
+ *   null = bez zdjec wg odleglosci.
+ * @param photoIntervalSec jw., ale co tyle sekund; null = bez zdjec wg czasu.
+ * @param photoAtWaypoint po dolocie do punktu: zawis i jedno zdjecie.
  */
 data class Waypoint(
     val lat: Double,
@@ -16,6 +18,8 @@ data class Waypoint(
     val speed: Double,
     val gimbalPitch: Double? = null,
     val photoIntervalM: Double? = null,
+    val photoIntervalSec: Double? = null,
+    val photoAtWaypoint: Boolean = false,
 )
 
 /** Co dron robi po osiagnieciu ostatniego punktu. */
@@ -59,7 +63,7 @@ data class MissionStats(
     /** Szacowany czas przelotu trasy [s], bez przyspieszania/hamowania i dolotu. */
     val durationSec: Double,
     val maxAltitude: Double,
-    /** Szacowana liczba zdjec (odcinki z [Waypoint.photoIntervalM]). */
+    /** Szacowana liczba zdjec (interwaly na odcinkach + zdjecia w punktach). */
     val photoCount: Int,
 )
 
@@ -72,6 +76,8 @@ fun Mission.stats(): MissionStats {
         distance += d
         duration += d / b.speed
         b.photoIntervalM?.let { photos += (d / it).toInt() + 1 }
+        b.photoIntervalSec?.let { photos += (d / b.speed / it).toInt() + 1 }
+        if (b.photoAtWaypoint) photos += 1
     }
     return MissionStats(
         waypointCount = waypoints.size,

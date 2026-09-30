@@ -48,11 +48,15 @@
         </LinearLayout>
     </ScrollView>
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="16dp"
-        android:layout_weight="2"
+        android:layout_weight="2">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical">
 
         <TextView
@@ -67,6 +71,13 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/sim_warning"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/sim_hint"
             android:textSize="12sp" />
 
         <Button
@@ -90,10 +101,34 @@
             android:textSize="13sp" />
 
         <Button
+            android:id="@+id/btnAxisTest"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/axis_test" />
+
+        <TextView
+            android:id="@+id/tvRunner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnRunnerStop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:backgroundTint="#C62828"
+            android:text="@string/flight_stop"
+            android:textColor="#FFFFFF"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btnOpenPlanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/open_planner" />
     </LinearLayout>
+    </ScrollView>
 </LinearLayout>

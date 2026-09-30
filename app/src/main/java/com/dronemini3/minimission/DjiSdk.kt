@@ -34,6 +34,7 @@ object DjiSdk {
                 Log.i(TAG, "DJI SDK registered successfully")
                 ConnectionState.registered.postValue(true)
                 watchLinks()
+                MissionRunner.init(context.applicationContext)
             }
 
             override fun onRegisterFailure(error: IDJIError) {

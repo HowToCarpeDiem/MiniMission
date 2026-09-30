@@ -11,7 +11,22 @@
     <string name="sim_warning">Dron na ziemi, śmigła zdjęte. Silniki nie powinny się kręcić w symulacji.</string>
     <string name="sim_start">Start symulatora</string>
     <string name="sim_stop">Stop symulatora</string>
+    <string name="sim_here_confirm">Uruchomić symulator w tym miejscu?
+Dron musi stać na ziemi.</string>
+    <string name="sim_already_on">Symulator już działa – najpierw go zatrzymaj (ekran diagnostyczny).</string>
+    <string name="sim_hint">W planerze przytrzymaj palec na mapie, aby uruchomić symulator w tym miejscu.</string>
     <string name="sim_needs_drone">Najpierw połącz drona</string>
+    <string name="axis_test">Test osi (symulator)</string>
+    <string name="axis_none">Osie: brak testu – misje zablokowane</string>
+    <string name="axis_ok">Osie: %1$s</string>
+    <string name="flight_stop">STOP – zawiśnij</string>
+    <string name="flight_rth">Powrót (RTH)</string>
+    <string name="flight_start">▶ Lot</string>
+    <string name="flight_preflight_title">Kontrola przed lotem</string>
+    <string name="flight_stopped_background">Aplikacja zniknęła z ekranu – misja zatrzymana, dron wisi. Steruj pilotem.</string>
+    <string name="flight_go">START MISJI</string>
+    <string name="flight_safety">Podczas lotu: czerwony STOP w aplikacji albo przycisk pauzy na pilocie natychmiast zatrzymuje misję (dron zawisa, sterujesz pilotem).</string>
+    <string name="axis_test_confirm">Test osi: dron wystartuje w symulatorze, poleci 3 s w przód i 3 s w bok, potem zawiśnie. Śmigła zdjęte, symulator włączony?</string>
     <string name="open_planner">Planer trasy →</string>
 
     <string name="planner_mode_points">+ Punkty</string>
@@ -32,6 +47,13 @@
     <string name="planner_speed_up">P+</string>
     <string name="planner_gimbal_down">K−</string>
     <string name="planner_gimbal_up">K+</string>
+    <string name="planner_photos">Zdj.</string>
+    <string name="planner_photos_title">Zdjęcia na odcinku do punktu %1$d</string>
+    <string name="planner_photos_none">Bez zdjęć na odcinku</string>
+    <string name="planner_photos_distance">Co X metrów</string>
+    <string name="planner_photos_time">Co X sekund (min. 2 s)</string>
+    <string name="planner_photos_value">Wartość X</string>
+    <string name="planner_photos_at_wp">Zdjęcie po dolocie do punktu (zawis)</string>
     <string name="planner_move">Przenieś</string>
     <string name="planner_delete">Usuń</string>
     <string name="planner_esri_attribution">Zdjęcia: © Esri, Maxar, Earthstar Geographics</string>

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * Zapis misji jako JSON. Pole "version" pozwala czytac starsze pliki.
- * v1: punkty (lat, lng, altitude, speed). v2: + gimbalPitch, photoIntervalM, survey.
+ * v1: punkty (lat, lng, altitude, speed). v2: + gimbalPitch, photoIntervalM, photoIntervalSec, photoAtWaypoint, survey.
  */
 object MissionJson {
 
@@ -25,6 +25,8 @@ object MissionJson {
                     put("speed", wp.speed)
                     wp.gimbalPitch?.let { put("gimbalPitch", it) }
                     wp.photoIntervalM?.let { put("photoIntervalM", it) }
+                    wp.photoIntervalSec?.let { put("photoIntervalSec", it) }
+                    if (wp.photoAtWaypoint) put("photoAtWaypoint", true)
                 })
             }
         })
@@ -51,6 +53,8 @@ object MissionJson {
                 speed = MissionLimits.clampSpeed(w.getDouble("speed")),
                 gimbalPitch = w.optDoubleOrNull("gimbalPitch")?.let(MissionLimits::clampGimbalPitch),
                 photoIntervalM = w.optDoubleOrNull("photoIntervalM")?.takeIf { it > 0 },
+                photoIntervalSec = w.optDoubleOrNull("photoIntervalSec")?.takeIf { it > 0 },
+                photoAtWaypoint = w.optBoolean("photoAtWaypoint", false),
             )
         }
         val finish = runCatching { FinishAction.valueOf(o.optString("finishAction")) }

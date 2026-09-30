@@ -37,9 +37,11 @@ object SimulatorControl {
 
     fun isEnabled(): Boolean = SimulatorManager.getInstance().isSimulatorEnabled
 
-    fun start() {
+    /** Start symulacji w [at] (np. wybranym na mapie), a bez tego - w pozycji drona albo domyslnej. */
+    fun start(at: Pair<Double, Double>? = null) {
         val t = TelemetryMonitor.live.value
         val (lat, lng) = when {
+            at != null -> at
             t?.lat != null && t.lng != null && Telemetry.isValidCoord(t.lat, t.lng) -> t.lat to t.lng
             else -> DEFAULT_LAT to DEFAULT_LNG
         }
