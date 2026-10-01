@@ -39,8 +39,8 @@ class PreflightTest {
         assertFalse(check(connected = false).canStart)
         assertFalse(check(axes = null).canStart)
         assertFalse(check(t = null).canStart)
-        assertFalse(check(age = 15_000).canStart)
-        assertTrue(check(age = 5000).canStart)
+        // Stojacy dron moze dlugo nie wysylac zmian - o lacznosci decyduje KeyConnection.
+        assertTrue(check(age = 60_000).canStart)
         assertFalse(check(t = goodTelemetry.copy(lat = 0.0, lng = 0.0)).canStart)
         assertFalse(check(t = goodTelemetry.copy(satellites = 5)).canStart)
         assertFalse(check(t = goodTelemetry.copy(gpsLevel = "LEVEL_2")).canStart)
@@ -59,6 +59,22 @@ class PreflightTest {
         val r = check(m = longRoute, sim = false)
         assertTrue(r.canStart)
         assertTrue(r.warnings.size == 2)
+    }
+
+    @Test
+    fun `blocked while returning home or waiting to land`() {
+        assertFalse(check(t = goodTelemetry.copy(goHomeState = "RETURNING_TO_HOME")).canStart)
+        assertFalse(check(t = goodTelemetry.copy(goHomeState = "LANDING")).canStart)
+        assertFalse(check(t = goodTelemetry.copy(landingConfirmationNeeded = true)).canStart)
+        assertTrue(check(t = goodTelemetry.copy(goHomeState = "IDLE")).canStart)
+    }
+
+    @Test
+    fun `remote controller battery warning and block`() {
+        val r = check(t = goodTelemetry.copy(rcBatteryPercent = 25))
+        assertTrue(r.canStart)
+        assertTrue(r.warnings.single().contains("pilota"))
+        assertFalse(check(t = goodTelemetry.copy(rcBatteryPercent = 15)).canStart)
     }
 
     @Test

@@ -139,6 +139,17 @@
             android:textSize="14sp" />
 
         <Button
+            android:id="@+id/btnFlightLand"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#2E7D32"
+            android:text="@string/flight_confirm_landing"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btnFlightRth"
             android:layout_width="wrap_content"
             android:layout_height="48dp"

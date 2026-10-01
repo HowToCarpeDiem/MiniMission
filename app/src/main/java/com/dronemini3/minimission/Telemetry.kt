@@ -6,6 +6,7 @@ import dji.sdk.keyvalue.key.BatteryKey
 import dji.sdk.keyvalue.key.DJIKey
 import dji.sdk.keyvalue.key.FlightControllerKey
 import dji.sdk.keyvalue.key.KeyTools
+import dji.sdk.keyvalue.key.RemoteControllerKey
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.manager.KeyManager
 import java.util.Locale
@@ -23,6 +24,8 @@ data class Telemetry(
     val gpsLevel: String? = null,
     val flightMode: String? = null,
     val batteryPercent: Int? = null,
+    /** Bateria pilota (RC) [%]. */
+    val rcBatteryPercent: Int? = null,
     val isFlying: Boolean? = null,
     val motorsOn: Boolean? = null,
     /** Predkosci w ukladzie NED [m/s] (z dodatnie = w dol). */
@@ -31,6 +34,10 @@ data class Telemetry(
     val velZ: Double? = null,
     val yaw: Double? = null,
     val flightTimeSec: Int? = null,
+    /** Dron zawisl tuz nad ziemia i czeka na potwierdzenie ladowania (ochrona ladowania DJI). */
+    val landingConfirmationNeeded: Boolean? = null,
+    /** Stan powrotu do domu wg DJI: IDLE, RETURNING_TO_HOME, LANDING, COMPLETED. */
+    val goHomeState: String? = null,
 ) {
     val horizontalSpeed: Double?
         get() = if (velX != null && velY != null) sqrt(velX * velX + velY * velY) else null
@@ -52,7 +59,7 @@ data class Telemetry(
             appendLine("Wysokość:    ${d(altitude, "%.1f m")}")
             appendLine("Od startu:   ${d(distanceToHome, "%.0f m")}")
             appendLine("GPS:         ${o(satellites)} sat, ${o(gpsLevel)}")
-            appendLine("Bateria:     ${batteryPercent?.let { "$it %" } ?: "—"}")
+            appendLine("Bateria:     ${batteryPercent?.let { "$it %" } ?: "—"}   pilot: ${rcBatteryPercent?.let { "$it %" } ?: "—"}")
             appendLine("Tryb:        ${o(flightMode)}")
             appendLine("W locie:     ${o(isFlying)}   silniki: ${o(motorsOn)}")
             appendLine("Pręd. poz.:  ${d(horizontalSpeed, "%.1f m/s")}")
@@ -126,6 +133,9 @@ object TelemetryMonitor {
         listen(KeyTools.createKey(FlightControllerKey.KeyAircraftAttitude)) { t, v -> t.copy(yaw = v.yaw) }
         listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds)) { t, v -> t.copy(flightTimeSec = v) }
         listen(KeyTools.createKey(BatteryKey.KeyChargeRemainingInPercent)) { t, v -> t.copy(batteryPercent = v) }
+        listen(KeyTools.createKey(RemoteControllerKey.KeyBatteryInfo)) { t, v -> t.copy(rcBatteryPercent = v.batteryPercent) }
+        listen(KeyTools.createKey(FlightControllerKey.KeyIsLandingConfirmationNeeded)) { t, v -> t.copy(landingConfirmationNeeded = v) }
+        listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeStatus)) { t, v -> t.copy(goHomeState = v.name) }
     }
 
     @Synchronized

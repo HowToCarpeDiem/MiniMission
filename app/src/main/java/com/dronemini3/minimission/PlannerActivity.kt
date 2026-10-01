@@ -154,7 +154,7 @@ class PlannerActivity : AppCompatActivity() {
         }
 
         setupButtons()
-        TelemetryMonitor.live.observe(this) { updateDroneMarker(it) }
+        TelemetryMonitor.live.observe(this) { updateDroneMarker(it); updateFlightUi() }
         MissionRunner.status.observe(this) { updateFlightUi(it) }
         refresh()
     }
@@ -205,9 +205,19 @@ class PlannerActivity : AppCompatActivity() {
                 circleColor(switchCase(eq(get("kind"), literal("drone")), color(DRONE_COLOR), color(HOME_COLOR))),
                 circleStrokeWidth(1.5f),
                 circleStrokeColor(Color.WHITE),
-            )
+            ).withFilter(eq(get("kind"), literal("home")))
         )
-        s.addLayer(labelLayer(LYR_AIRCRAFT_LABELS, SRC_AIRCRAFT))
+        s.addLayer(labelLayer(LYR_AIRCRAFT_LABELS, SRC_AIRCRAFT).withFilter(eq(get("kind"), literal("home"))))
+        // Dron osobno i jako ostatni - po powrocie stoi dokladnie na punkcie startu i nie moze sie pod nim schowac.
+        s.addLayer(
+            CircleLayer(LYR_DRONE, SRC_AIRCRAFT).withProperties(
+                circleRadius(11f),
+                circleColor(DRONE_COLOR),
+                circleStrokeWidth(2f),
+                circleStrokeColor(Color.WHITE),
+            ).withFilter(eq(get("kind"), literal("drone")))
+        )
+        s.addLayer(labelLayer(LYR_DRONE_LABEL, SRC_AIRCRAFT).withFilter(eq(get("kind"), literal("drone"))))
     }
 
     /** Nazwy miejsc po polsku (name:pl), a gdy brak - nazwa lokalna. Numery drog zostaja bez zmian. */
@@ -333,7 +343,12 @@ class PlannerActivity : AppCompatActivity() {
 
         if (showArea) {
             val ha = SurveyPlanner.area(areaVertices) / 10_000
-            binding.tvPanel.text = String.format(Locale.US, "Obszar: %d pkt · %.2f ha", areaVertices.size, ha)
+            val p = surveyParams
+            binding.tvPanel.text = String.format(
+                Locale.US, "Obszar: %d pkt · %.2f ha\npokrycie %d/%d %% · %.0f m · kam. %.0f°",
+                areaVertices.size, ha, (p.frontOverlap * 100).roundToInt(), (p.sideOverlap * 100).roundToInt(),
+                p.altitude, p.gimbalPitch,
+            )
         } else if (showWaypoint) {
             val leg = editor.waypoints.getOrNull(i!! - 1)?.let { prev ->
                 "\nodc. ${formatDistance(GeoMath.distance(prev.lat, prev.lng, wp!!.lat, wp.lng))}"
@@ -401,7 +416,8 @@ class PlannerActivity : AppCompatActivity() {
         btnPhotos.setOnClickListener { showPhotosDialog() }
         btnFly.setOnClickListener { showPreflight() }
         btnFlightStop.setOnClickListener { MissionRunner.stop() }
-        btnFlightRth.setOnClickListener { MissionRunner.returnHome() }
+        btnFlightRth.setOnClickListener { onFlightRthClick() }
+        btnFlightLand.setOnClickListener { MissionRunner.confirmLanding() }
 
         btnAreaUndo.setOnClickListener { areaVertices.removeLastOrNull(); refresh() }
         btnAreaParams.setOnClickListener { showSurveyParamsDialog() }
@@ -571,20 +587,56 @@ class PlannerActivity : AppCompatActivity() {
     }
 
     /** W trakcie lotu: panel ze statusem + STOP/RTH, edycja ukryta. Po locie zostaje wynik i RTH. */
-    private fun updateFlightUi(s: MissionRunner.Status) {
+    /**
+     * Panel lotu wg stanu misji i drona. Po misji sledzi powrot/ladowanie DJI:
+     * odleglosc przy RTH, przycisk potwierdzenia ladowania, "na ziemi" po wyladowaniu.
+     * Wolane przy zmianie statusu misji i przy kazdej telemetrii.
+     */
+    private fun updateFlightUi(s: MissionRunner.Status? = MissionRunner.status.value) {
+        if (s == null) return
+        val t = TelemetryMonitor.latest()
         val active = s.isActive
-        val show = active || (s.state != MissionRunner.State.IDLE && s.text.isNotEmpty())
-        binding.panelFlight.visibility = if (show) View.VISIBLE else View.GONE
+        val flying = t.isFlying == true
+        val afterMission = !active && s.state != MissionRunner.State.IDLE && s.text.isNotEmpty()
+        val returning = t.goHomeState == "RETURNING_TO_HOME"
+        val landing = t.goHomeState == "LANDING"
+        val needsConfirm = t.landingConfirmationNeeded == true
+
+        binding.panelFlight.visibility = if (active || afterMission) View.VISIBLE else View.GONE
         binding.btnFlightStop.visibility = if (active) View.VISIBLE else View.GONE
-        // RTH ma sens tylko w powietrzu - na ziemi (np. po nieudanym starcie) tylko mylil.
-        val flying = TelemetryMonitor.latest().isFlying == true
-        binding.btnFlightRth.visibility = if (active || flying) View.VISIBLE else View.GONE
-        binding.sideColumn.visibility = if (active) View.GONE else View.VISIBLE
+        binding.btnFlightLand.visibility = if (needsConfirm) View.VISIBLE else View.GONE
+        // RTH tylko w powietrzu; w trakcie powrotu ten sam przycisk go przerywa.
+        binding.btnFlightRth.visibility = if (flying && !needsConfirm) View.VISIBLE else View.GONE
+        binding.btnFlightRth.setText(if (returning || landing) R.string.flight_cancel_rth else R.string.flight_rth)
+
+        val alt = (t.altitude ?: 0.0).roundToInt()
+        val main = when {
+            active -> s.text
+            needsConfirm -> getString(R.string.flight_landing_needed)
+            returning -> getString(R.string.flight_returning, (t.distanceToHome ?: 0.0).roundToInt(), alt)
+            landing -> getString(R.string.flight_landing, alt)
+            !flying && afterMission -> "${s.text}\n${getString(R.string.flight_landed)}"
+            else -> s.text
+        }
         val photos = if (s.photosOk + s.photosFailed > 0) {
             "\nZdjęcia: ${s.photosOk}" + if (s.photosFailed > 0) " (błędy: ${s.photosFailed})" else ""
         } else ""
-        binding.tvFlight.text = s.text + photos
-        if (active) binding.panelBottom.visibility = View.GONE else refresh()
+        binding.tvFlight.text = main + photos
+
+        // Przelaczenie edycji tylko przy zmianie aktywnosci (refresh zapisuje szkic - nie przy kazdej telemetrii).
+        if (active != flightUiActive) {
+            flightUiActive = active
+            binding.sideColumn.visibility = if (active) View.GONE else View.VISIBLE
+            if (active) binding.panelBottom.visibility = View.GONE else refresh()
+        }
+    }
+
+    private var flightUiActive = false
+
+    private fun onFlightRthClick() {
+        val state = TelemetryMonitor.latest().goHomeState
+        if (state == "RETURNING_TO_HOME" || state == "LANDING") MissionRunner.cancelReturnHome()
+        else MissionRunner.returnHome()
     }
 
     // ---------- Obszar: parametry i generowanie ----------
@@ -953,6 +1005,8 @@ class PlannerActivity : AppCompatActivity() {
         private const val LYR_WAYPOINT_LABELS = "wp-labels"
         private const val LYR_AIRCRAFT = "aircraft"
         private const val LYR_AIRCRAFT_LABELS = "aircraft-labels"
+        private const val LYR_DRONE = "drone"
+        private const val LYR_DRONE_LABEL = "drone-label"
 
         private val ROUTE_COLOR = Color.parseColor("#FFC107")
         private val PHOTO_LEG_COLOR = Color.parseColor("#00E676")

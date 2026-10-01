@@ -84,7 +84,12 @@ object MissionRunner {
     private val photoHandler = Handler(Looper.getMainLooper())
     private const val PHOTO_RETRY_MS = 800L
     private const val CAMERA_SETTLE_MS = 1500L
-    private const val TAKEOFF_RETRY_MS = 2000L
+    /**
+     * Tuz po wlaczeniu symulatora (i pewnie po wlaczeniu drona) start jest odrzucany kodem -7
+     * przez ~10-15 s (dron sie przygotowuje) - ponawiamy co [TAKEOFF_RETRY_MS] do [TAKEOFF_RETRIES] razy.
+     */
+    private const val TAKEOFF_RETRY_MS = 3000L
+    private const val TAKEOFF_RETRIES = 7
     private var prefs: SharedPreferences? = null
     private var current = Status()
     private var controller: Controller? = null
@@ -141,6 +146,12 @@ object MissionRunner {
         }
         setStatus(current.copy(state = State.ABORTED, text = "Powrót do startu (RTH)…"))
     }
+
+    /** Ochrona ladowania: dron wisi ~0,5 m nad ziemia i czeka - potwierdzenie laduje. */
+    fun confirmLanding() = action(FlightControllerKey.KeyConfirmLanding, "potwierdzenie lądowania")
+
+    /** Przerwanie trwajacego powrotu do domu - dron zawisa, steruje pilot. */
+    fun cancelReturnHome() = action(FlightControllerKey.KeyStopGoHome, "anulowanie powrotu")
 
     private fun tick() {
         val c = controller ?: return
@@ -284,8 +295,8 @@ object MissionRunner {
 
     // ---------- DJI: start, Virtual Stick, aparat, gimbal ----------
 
-    /** Start DJI (jesli dron jest na ziemi) z jedna ponowna proba - pierwsza bywa odrzucana (SYSTEM_ERROR). */
-    private fun takeOffIfNeeded(retriesLeft: Int = 1, then: () -> Unit) {
+    /** Start DJI (jesli dron jest na ziemi) z ponowieniami - dron chwile po wlaczeniu odrzuca start (SYSTEM_ERROR -7). */
+    private fun takeOffIfNeeded(retriesLeft: Int = TAKEOFF_RETRIES, then: () -> Unit) {
         val t = TelemetryMonitor.latest()
         if (t.isFlying == true && (t.altitude ?: 0.0) >= TAKEOFF_MIN_ALT) return then()
         setStatus(current.copy(state = State.TAKING_OFF, text = "Start…"))
@@ -297,6 +308,7 @@ object MissionRunner {
                     Log.w(TAG, "Takeoff failed (retries left $retriesLeft): $error")
                     logTakeoffDiagnostics()
                     if (retriesLeft > 0 && current.isActive) {
+                        setStatus(current.copy(text = "Czekam na gotowość drona do startu… (${TAKEOFF_RETRIES - retriesLeft + 1}/$TAKEOFF_RETRIES)"))
                         handler.postDelayed({ if (current.isActive) takeOffIfNeeded(retriesLeft - 1, then) }, TAKEOFF_RETRY_MS)
                     } else {
                         abort("Start nieudany: ${error.errorCode()} ${error.description() ?: ""}")
@@ -315,7 +327,7 @@ object MissionRunner {
         val goHome = km.getValue(KeyTools.createKey(FlightControllerKey.KeyGoHomeStatus))
         Log.w(
             TAG,
-            "Takeoff diag: battery=${t.batteryPercent}% lowBatteryWarning=$lowWarn threshold=$lowThreshold% " +
+            "Takeoff diag: battery=${t.batteryPercent}% rcBattery=${t.rcBatteryPercent}% lowBatteryWarning=$lowWarn threshold=$lowThreshold% " +
                 "flying=${t.isFlying} motors=${t.motorsOn} mode=${t.flightMode} gps=${t.satellites}/${t.gpsLevel} goHome=$goHome",
         )
     }

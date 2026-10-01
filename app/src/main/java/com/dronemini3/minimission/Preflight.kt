@@ -17,6 +17,10 @@ object Preflight {
     const val MIN_BATTERY_PERCENT = 40
     /** W symulatorze dron nie leci naprawde - wystarczy bateria na zasilanie elektroniki. */
     const val MIN_BATTERY_PERCENT_SIMULATOR = 20
+    /** Ponizej - ostrzezenie: rozladowany pilot = utrata lacznosci w trakcie lotu. */
+    const val RC_BATTERY_WARNING_PERCENT = 30
+    /** Ponizej - blokada: z rozladowanym pilotem DJI odrzucal start (SYSTEM_ERROR -7, testy 2026-09-30). */
+    const val MIN_RC_BATTERY_PERCENT = 20
     const val MIN_SATELLITES = 8
     /** Minimalny poziom sygnalu GPS wg DJI (LEVEL_0..5). */
     const val MIN_GPS_LEVEL = 3
@@ -24,8 +28,6 @@ object Preflight {
     const val VLOS_WARNING_M = 500.0
     /** Pierwszy punkt dalej niz to = prawie na pewno pomylka (zla misja / zle miejsce startu). */
     const val MAX_FIRST_WAYPOINT_M = 1000.0
-    /** Dlugi limit: SDK zglasza tylko zmiany, nieruchomy dron moze chwile milczec. */
-    const val MAX_TELEMETRY_AGE_MS = 10_000L
 
     fun check(
         mission: Mission,
@@ -46,7 +48,9 @@ object Preflight {
         if (wps.any { it.altitude > maxAltitude }) errors += "Punkty powyżej limitu wysokości ${maxAltitude.toInt()} m."
 
         val t = telemetry
-        if (t == null || telemetryAgeMs > MAX_TELEMETRY_AGE_MS) {
+        // Wiek telemetrii nie swiadczy o lacznosci: SDK zglasza tylko zmiany, a stojacy dron
+        // (zwlaszcza w symulatorze) potrafi milczec dlugo. Lacznosc = [aircraftConnected] (KeyConnection).
+        if (t == null) {
             errors += "Brak aktualnej telemetrii z drona."
         } else {
             val hasFix = t.lat != null && t.lng != null && Telemetry.isValidCoord(t.lat, t.lng)
@@ -62,6 +66,18 @@ object Preflight {
             else {
                 val minBattery = if (simulator) MIN_BATTERY_PERCENT_SIMULATOR else MIN_BATTERY_PERCENT
                 if (battery < minBattery) errors += "Bateria $battery % (min. $minBattery %)."
+            }
+
+            if (t.goHomeState == "RETURNING_TO_HOME" || t.goHomeState == "LANDING") {
+                errors += "Trwa powrót do startu / lądowanie – poczekaj albo anuluj powrót."
+            }
+            if (t.landingConfirmationNeeded == true) errors += "Dron czeka na potwierdzenie lądowania."
+
+            t.rcBatteryPercent?.let {
+                when {
+                    it < MIN_RC_BATTERY_PERCENT -> errors += "Bateria pilota $it % (min. $MIN_RC_BATTERY_PERCENT %) – naładuj pilota."
+                    it < RC_BATTERY_WARNING_PERCENT -> warnings += "Bateria pilota $it % – naładuj przed dłuższym lotem."
+                }
             }
 
             if (hasFix && wps.isNotEmpty()) {
