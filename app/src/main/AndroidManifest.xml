@@ -35,6 +35,12 @@
         </activity>
 
         <activity
+            android:name=".MediaActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".PlannerActivity"
             android:exported="false"
             android:screenOrientation="landscape"

@@ -49,7 +49,7 @@ class SurveyTest {
         // Linie polnoc-poludnie rozlozone w poprzek 200 m.
         assertEquals(Math.ceil(200.0 / r.lineSpacing).toInt(), r.lineCount)
         assertEquals(r.lineCount * 2, r.waypoints.size)
-        assertEquals(widthAt(50.0) / 4032 * 100, r.gsdCm, 1e-6)
+        assertEquals(widthAt(50.0) / 4000 * 100, r.gsdCm, 1e-6)
     }
 
     @Test
@@ -81,6 +81,13 @@ class SurveyTest {
         val r = SurveyPlanner.generate(rect, SurveyParams(altitude = 30.0, speed = 12.0))
         assertTrue(r.speedLimited)
         assertEquals(r.photoSpacing / CameraSpec.MINI_3.minPhotoIntervalSec, r.speed, 1e-9)
+    }
+
+    @Test
+    fun `camera speed limit caps survey speed`() {
+        val r = SurveyPlanner.generate(rect, SurveyParams(altitude = 80.0, speed = 10.0), maxPhotoSpeed = 4.0)
+        assertEquals(4.0, r.speed, 1e-9)
+        assertTrue(r.waypoints.all { it.speed == 4.0 })
     }
 
     @Test

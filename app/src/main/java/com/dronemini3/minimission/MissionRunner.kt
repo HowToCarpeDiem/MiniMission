@@ -13,6 +13,8 @@ import com.dronemini3.minimission.mission.MissionAction
 import com.dronemini3.minimission.mission.MissionController
 import com.dronemini3.minimission.mission.MissionPhase
 import com.dronemini3.minimission.mission.AircraftState
+import com.dronemini3.minimission.mission.CameraSettings
+import com.dronemini3.minimission.mission.WhiteBalance
 import com.dronemini3.minimission.mission.StickAxes
 import com.dronemini3.minimission.mission.VelocityCommand
 import dji.sdk.keyvalue.key.CameraKey
@@ -21,6 +23,9 @@ import dji.sdk.keyvalue.key.GimbalKey
 import dji.sdk.keyvalue.key.KeyTools
 import dji.sdk.keyvalue.value.camera.CameraFlatMode
 import dji.sdk.keyvalue.value.camera.CameraShootPhotoMode
+import dji.sdk.keyvalue.value.camera.CameraWhiteBalanceInfo
+import dji.sdk.keyvalue.value.camera.PhotoRatio
+import dji.sdk.keyvalue.value.camera.CameraWhiteBalanceMode
 import dji.sdk.keyvalue.value.common.EmptyMsg
 import dji.sdk.keyvalue.value.flightcontroller.FlightControlAuthorityChangeReason
 import dji.sdk.keyvalue.value.flightcontroller.FlightCoordinateSystem
@@ -43,7 +48,7 @@ import java.util.Locale
  * (10 Hz) razem z akcjami aparatu i gimbala. Zawiera tez test osi w symulatorze.
  *
  * Bezpieczenstwo: kazde przerwanie ([stop]) = zero predkosci + oddanie sterowania pilotowi (dron wisi).
- * Przejecie sterowania przez pilota (pauza, przelacznik trybu) konczy misje.
+ * Przejecie sterowania przez pilota (przycisk RTH na RC-N1, przelacznik trybu) konczy misje.
  */
 object MissionRunner {
 
@@ -80,10 +85,14 @@ object MissionRunner {
         private set
 
     private val handler = Handler(Looper.getMainLooper())
+    private var cameraSettings = CameraSettings()
+    private var exposureLocked = false
     /** Osobny handler dla ponowien zdjec - stopLoop() czysci [handler], a ponowienie ma przezyc tick. */
     private val photoHandler = Handler(Looper.getMainLooper())
     private const val PHOTO_RETRY_MS = 800L
     private const val CAMERA_SETTLE_MS = 1500L
+    private const val GIMBAL_CHECK_MS = 1500L
+    private const val GIMBAL_TOLERANCE_DEG = 5.0
     /**
      * Tuz po wlaczeniu symulatora (i pewnie po wlaczeniu drona) start jest odrzucany kodem -7
      * przez ~10-15 s (dron sie przygotowuje) - ponawiamy co [TAKEOFF_RETRY_MS] do [TAKEOFF_RETRIES] razy.
@@ -121,10 +130,15 @@ object MissionRunner {
 
     // ---------- Misja ----------
 
-    fun start(mission: Mission) {
+    fun start(mission: Mission, camera: CameraSettings = CameraSettings()) {
         if (current.isActive) return
         val ax = axes ?: return abort("Brak testu osi.")
-        controller = Controller.Mission(MissionController(mission.waypoints), ax, mission.waypoints.size)
+        cameraSettings = camera
+        exposureLocked = false
+        controller = Controller.Mission(
+            MissionController(mission.waypoints, MissionController.Config(maxPhotoLegSpeed = camera.maxPhotoSpeed)),
+            ax, mission.waypoints.size,
+        )
         finishAction = mission.finishAction
         setStatus(Status(State.STARTING, "Przygotowanie aparatu…"))
         prepareCamera()
@@ -192,6 +206,7 @@ object MissionRunner {
     }
 
     private fun finishMission() {
+        if (exposureLocked) setExposureLock(false)
         stopLoop()
         val text = when (finishAction) {
             FinishAction.RETURN_HOME -> "Misja zakończona – powrót do startu."
@@ -209,6 +224,7 @@ object MissionRunner {
     }
 
     private fun abort(reason: String) {
+        if (exposureLocked) setExposureLock(false)
         Log.w(TAG, "Abort: $reason")
         stopLoop()
         releaseControl()
@@ -394,6 +410,15 @@ object MissionRunner {
      * starszy KeyShootPhotoMode zwraca na nich KEY_MISS_EXECUTION_FUNCTION - wtedy tylko fallback.
      */
     private fun prepareCamera() {
+        // Format 4:3 - planer liczy pokrycie dla kadru 4:3; domyslne 16:9 dawalo mniejsze pokrycie.
+        KeyManager.getInstance().setValue(
+            KeyTools.createKey(CameraKey.KeyPhotoCRatio), PhotoRatio.RATIO_4COLON3,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() { Log.i(TAG, "Photo ratio -> 4:3") }
+                override fun onFailure(error: IDJIError) { Log.w(TAG, "Photo ratio failed: $error") }
+            },
+        )
+        applyWhiteBalance(cameraSettings.whiteBalance)
         KeyManager.getInstance().setValue(
             KeyTools.createKey(CameraKey.KeyCameraFlatMode), CameraFlatMode.PHOTO_NORMAL,
             object : CommonCallbacks.CompletionCallback {
@@ -423,26 +448,76 @@ object MissionRunner {
 
     private fun perform(a: MissionAction) {
         when (a) {
-            MissionAction.TakePhoto -> shootPhoto(retriesLeft = 1)
+            MissionAction.TakePhoto -> {
+                // Blokada ekspozycji przy pierwszym zdjeciu - kamera juz patrzy na fotografowany teren.
+                if (cameraSettings.lockExposure && !exposureLocked) setExposureLock(true)
+                shootPhoto(retriesLeft = 1)
+            }
 
-            is MissionAction.SetGimbal -> KeyManager.getInstance().performAction(
-                KeyTools.createKey(GimbalKey.KeyRotateByAngle),
-                GimbalAngleRotation().apply {
-                    setMode(GimbalAngleRotationMode.ABSOLUTE_ANGLE)
-                    setPitch(a.pitch)
-                    setPitchIgnored(false)
-                    setRollIgnored(true)
-                    setYawIgnored(true)
-                    setDuration(1.0)
-                    setJointReferenceUsed(false)
-                    setTimeout(3)
-                },
-                object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
-                    override fun onSuccess(result: EmptyMsg?) { Log.i(TAG, "Gimbal -> ${a.pitch}") }
-                    override fun onFailure(error: IDJIError) { Log.w(TAG, "Gimbal failed: $error") }
-                },
-            )
+            is MissionAction.SetGimbal -> rotateGimbal(a.pitch, retriesLeft = 2)
         }
+    }
+
+    /**
+     * Obrot gimbala z weryfikacja: po [GIMBAL_CHECK_MS] odczytuje rzeczywisty kat i przy rozbieznosci
+     * ponawia. (Test 2026-10-01: komenda potwierdzona, a w XMP zdjec GimbalPitchDegree = 0.)
+     */
+    private fun rotateGimbal(pitch: Double, retriesLeft: Int) {
+        KeyManager.getInstance().performAction(
+            KeyTools.createKey(GimbalKey.KeyRotateByAngle),
+            GimbalAngleRotation().apply {
+                setMode(GimbalAngleRotationMode.ABSOLUTE_ANGLE)
+                setPitch(pitch)
+                setPitchIgnored(false)
+                setRollIgnored(true)
+                setYawIgnored(true)
+                setDuration(1.0)
+                setJointReferenceUsed(false)
+                setTimeout(3)
+            },
+            object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                override fun onSuccess(result: EmptyMsg?) {
+                    Log.i(TAG, "Gimbal -> $pitch")
+                    photoHandler.postDelayed({ verifyGimbal(pitch, retriesLeft) }, GIMBAL_CHECK_MS)
+                }
+                override fun onFailure(error: IDJIError) { Log.w(TAG, "Gimbal failed: $error") }
+            },
+        )
+    }
+
+    private fun verifyGimbal(target: Double, retriesLeft: Int) {
+        val actual = KeyManager.getInstance().getValue(KeyTools.createKey(GimbalKey.KeyGimbalAttitude))?.pitch
+        Log.i(TAG, "Gimbal check: target=$target actual=$actual")
+        if (actual != null && kotlin.math.abs(actual - target) > GIMBAL_TOLERANCE_DEG && retriesLeft > 0 && current.isActive) {
+            Log.w(TAG, "Gimbal not at target - retrying")
+            rotateGimbal(target, retriesLeft - 1)
+        }
+    }
+
+    private fun applyWhiteBalance(wb: WhiteBalance) {
+        val mode = when (wb) {
+            WhiteBalance.AUTO -> CameraWhiteBalanceMode.AUTO
+            WhiteBalance.SUNNY -> CameraWhiteBalanceMode.SUNNY
+            WhiteBalance.CLOUDY -> CameraWhiteBalanceMode.CLOUDY
+        }
+        KeyManager.getInstance().setValue(
+            KeyTools.createKey(CameraKey.KeyWhiteBalance), CameraWhiteBalanceInfo().apply { setWhiteBalanceMode(mode) },
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() { Log.i(TAG, "White balance -> $mode") }
+                override fun onFailure(error: IDJIError) { Log.w(TAG, "White balance failed: $error") }
+            },
+        )
+    }
+
+    private fun setExposureLock(locked: Boolean) {
+        exposureLocked = locked
+        KeyManager.getInstance().setValue(
+            KeyTools.createKey(CameraKey.KeyAELockEnabled), locked,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() { Log.i(TAG, "AE lock -> $locked") }
+                override fun onFailure(error: IDJIError) { Log.w(TAG, "AE lock failed: $error") }
+            },
+        )
     }
 
     /**

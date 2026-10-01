@@ -31,8 +31,20 @@ Dron musi stać na ziemi.</string>
     <string name="flight_landing">Lądowanie… wys. %1$d m</string>
     <string name="flight_landed">Dron na ziemi ✓</string>
     <string name="flight_go">START MISJI</string>
-    <string name="flight_safety">Podczas lotu: czerwony STOP w aplikacji albo przycisk pauzy na pilocie natychmiast zatrzymuje misję (dron zawisa, sterujesz pilotem).</string>
+    <string name="flight_safety">Podczas lotu: czerwony STOP w aplikacji zatrzymuje misję (dron zawisa, sterujesz pilotem). Przytrzymanie przycisku RTH na pilocie zawsze przerywa misję i sprowadza drona do startu.</string>
     <string name="axis_test_confirm">Test osi: dron wystartuje w symulatorze, poleci 3 s w przód i 3 s w bok, potem zawiśnie. Śmigła zdjęte, symulator włączony?</string>
+    <string name="open_media">Zdjęcia z drona →</string>
+    <string name="media_title">Zdjęcia z karty drona</string>
+    <string name="media_loading">Wczytywanie listy zdjęć z karty…</string>
+    <string name="media_only_on_ground">Pobieranie zdjęć jest możliwe tylko, gdy dron stoi na ziemi i nie trwa misja.</string>
+    <string name="media_empty">Na karcie nie ma zdjęć.</string>
+    <string name="media_summary">Zdjęć na karcie: %1$d, lotów: %2$d. Pliki trafią do galerii: Pictures/MiniMission/&lt;data_godzina&gt;. Już pobrane są pomijane.</string>
+    <string name="media_download">Pobierz</string>
+    <string name="media_cancel">Przerwij</string>
+    <string name="media_cancelled">Przerwano</string>
+    <string name="media_finished">Gotowe – folder Pictures/MiniMission/%1$s</string>
+    <string name="media_result">%1$s. Pobrane: %2$d, pominięte (już były): %3$d, błędy: %4$d</string>
+    <string name="media_error">Błąd (%1$s): %2$s</string>
     <string name="open_planner">Planer trasy →</string>
 
     <string name="planner_mode_points">+ Punkty</string>
@@ -84,6 +96,13 @@ Dron musi stać na ziemi.</string>
     <string name="finish_return_home">Powrót do startu (RTH)</string>
     <string name="finish_hover">Zawiśnij</string>
     <string name="finish_land">Ląduj</string>
+    <string name="camera_section">— Aparat podczas misji —</string>
+    <string name="camera_max_speed">Maks. prędkość przy zdjęciach [m/s] (Mini 3: zalecane ok. %1$d – mniej rozmycia i zniekształceń)</string>
+    <string name="camera_wb">Balans bieli (stały = równe kolory na ortofotomapie):</string>
+    <string name="camera_wb_auto">Auto</string>
+    <string name="camera_wb_sunny">Słonecznie</string>
+    <string name="camera_wb_cloudy">Pochmurno</string>
+    <string name="camera_lock_exposure">Zablokuj ekspozycję od pierwszego zdjęcia (równa jasność zdjęć)</string>
     <string name="planner_altitude_note">Uwaga: wysokość liczona jest od miejsca startu. Nie uwzględnia wzniesień terenu, drzew ani budynków na trasie.</string>
     <string name="planner_area_undo">Cofnij</string>
     <string name="planner_area_params">Parametry</string>

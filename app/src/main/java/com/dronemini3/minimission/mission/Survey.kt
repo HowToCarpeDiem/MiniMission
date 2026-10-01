@@ -32,10 +32,11 @@ data class CameraSpec(
 
     companion object {
         /**
-         * DJI Mini 3 (specyfikacja DJI): FOV 82.1 deg (24 mm ekw.), zdjecia 4:3, 12 MP = 4032x3024
-         * (polowa z 8064x6048). 2 s = najkrotszy interwal zdjec w aparacie (JPEG).
+         * DJI Mini 3 (specyfikacja DJI): FOV 82.1 deg (24 mm ekw.), zdjecia 4:3 12 MP = 4000x3000
+         * (szerokosc potwierdzona w EXIF zdjec, aparat FC3682). 2 s = najkrotszy interwal zdjec (JPEG).
+         * Aplikacja ustawia format 4:3 przed misja - domyslne 16:9 zmniejsza pokrycie wzdluz linii.
          */
-        val MINI_3 = CameraSpec(82.1, 4032, 3024, 2.0)
+        val MINI_3 = CameraSpec(82.1, 4000, 3000, 2.0)
     }
 }
 
@@ -106,6 +107,8 @@ object SurveyPlanner {
         polygon: List<GeoPoint>,
         params: SurveyParams,
         maxAltitude: Double = MissionLimits.MAX_ALTITUDE,
+        /** Limit predkosci przy zdjeciach z ustawien aparatu (patrz [CameraSettings.maxPhotoSpeed]). */
+        maxPhotoSpeed: Double = MissionLimits.MAX_SPEED,
         camera: CameraSpec = CameraSpec.MINI_3,
     ): SurveyResult {
         if (polygon.size < 3) throw SurveyError.TooFewPoints()
@@ -124,7 +127,7 @@ object SurveyPlanner {
         val gsdCm = camera.footprintWidth(distance) / camera.imageWidthPx * 100
 
         val maxSpeedForPhotos = photoSpacing / camera.minPhotoIntervalSec
-        val requested = MissionLimits.clampSpeed(params.speed)
+        val requested = MissionLimits.clampSpeed(minOf(params.speed, maxPhotoSpeed))
         val speed = minOf(requested, maxSpeedForPhotos).coerceAtLeast(MissionLimits.MIN_SPEED)
 
         val origin = centroid(polygon)

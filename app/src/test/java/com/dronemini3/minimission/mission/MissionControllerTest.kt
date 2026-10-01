@@ -38,12 +38,13 @@ class MissionControllerTest {
 
     private fun simulate(
         wps: List<Waypoint>,
+        config: MissionController.Config = MissionController.Config(),
         startAlt: Double = 1.2,
         dt: Double = 0.1,
         tau: Double = 0.5,
         maxTime: Double = 1800.0,
     ): Run {
-        val c = MissionController(wps)
+        val c = MissionController(wps, config)
         var n = 0.0; var e = 0.0; var alt = startAlt
         var vn = 0.0; var ve = 0.0; var vu = 0.0
         var t = 0.0
@@ -182,6 +183,23 @@ class MissionControllerTest {
         val r = simulate(listOf(at(10.0, 10.0)))
         assertTrue(r.finished)
         assertFalse(r.photos.isNotEmpty())
+    }
+
+    @Test
+    fun `photo legs respect camera speed limit, transit legs do not`() {
+        val wps = listOf(
+            at(0.0, 0.0, speed = 10.0),
+            at(0.0, 150.0, speed = 10.0).copy(photoIntervalM = 20.0),
+            at(0.0, 300.0, speed = 10.0),
+        )
+        val r = simulate(wps, startAlt = 30.0, config = MissionController.Config(maxPhotoLegSpeed = 4.0))
+        assertTrue(r.finished)
+        // Faza LEG do punktu 2 (ze zdjeciami): predkosc <= 4 m/s; do punktu 3 (bez zdjec) szybciej.
+        val speeds = r.track.zipWithNext { a, b -> Triple(b[2], hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]), b[4]) }
+        val photoLeg = speeds.filter { it.first in 20.0..130.0 }
+        val transit = speeds.filter { it.first in 170.0..280.0 }
+        assertTrue("maks. na odcinku ze zdjeciami: ${photoLeg.maxOf { it.second }}", photoLeg.maxOf { it.second } <= 4.0 + 0.05)
+        assertTrue("maks. na przelocie: ${transit.maxOf { it.second }}", transit.maxOf { it.second } > 8.0)
     }
 
     @Test

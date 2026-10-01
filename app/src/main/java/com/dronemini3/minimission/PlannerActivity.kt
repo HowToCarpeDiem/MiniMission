@@ -24,6 +24,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.dronemini3.minimission.databinding.ActivityPlannerBinding
+import com.dronemini3.minimission.mission.CameraSettings
 import com.dronemini3.minimission.mission.CameraSpec
 import com.dronemini3.minimission.mission.FinishAction
 import com.dronemini3.minimission.mission.GeoMath
@@ -36,6 +37,7 @@ import com.dronemini3.minimission.mission.SurveyError
 import com.dronemini3.minimission.mission.SurveyParams
 import com.dronemini3.minimission.mission.SurveyPlan
 import com.dronemini3.minimission.mission.SurveyPlanner
+import com.dronemini3.minimission.mission.WhiteBalance
 import com.dronemini3.minimission.mission.stats
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -109,6 +111,7 @@ class PlannerActivity : AppCompatActivity() {
     private val areaVertices = mutableListOf<GeoPoint>()
     private var surveyParams = SurveyParams()
     private var autoDirection = true
+    private var cameraSettings = CameraSettings()
 
     private val prefs by lazy { getSharedPreferences("planner", MODE_PRIVATE) }
     private val draftFile by lazy { File(filesDir, "draft.json") }
@@ -558,7 +561,7 @@ class PlannerActivity : AppCompatActivity() {
                 if (result.canStart) setPositiveButton(R.string.flight_go) { _, _ ->
                     setMode(Mode.NONE)
                     editor.select(null)
-                    MissionRunner.start(editor.mission)
+                    MissionRunner.start(editor.mission, cameraSettings)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -694,7 +697,7 @@ class PlannerActivity : AppCompatActivity() {
             surveyParams.copy(directionDeg = SurveyPlanner.longestEdgeDirection(areaVertices))
         else surveyParams
         val result = try {
-            SurveyPlanner.generate(areaVertices, params, editor.maxAltitude)
+            SurveyPlanner.generate(areaVertices, params, editor.maxAltitude, cameraSettings.maxPhotoSpeed)
         } catch (e: SurveyError) {
             toast(e.message ?: "")
             return
@@ -751,6 +754,28 @@ class PlannerActivity : AppCompatActivity() {
         group.check(buttons.getValue(editor.mission.finishAction).id)
         form.note(getString(R.string.planner_altitude_note))
 
+        // Aparat podczas misji (ustawienie aplikacji).
+        form.note(getString(R.string.camera_section))
+        val photoSpeed = form.number(
+            getString(R.string.camera_max_speed, CameraSettings.RECOMMENDED_MAX_PHOTO_SPEED.toInt()), cameraSettings.maxPhotoSpeed,
+        )
+        form.note(getString(R.string.camera_wb))
+        val wbGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }.also { form.add(it) }
+        val wbButtons = WhiteBalance.entries.associateWith { wb ->
+            RadioButton(this).apply {
+                id = View.generateViewId()
+                setText(
+                    when (wb) {
+                        WhiteBalance.AUTO -> R.string.camera_wb_auto
+                        WhiteBalance.SUNNY -> R.string.camera_wb_sunny
+                        WhiteBalance.CLOUDY -> R.string.camera_wb_cloudy
+                    }
+                )
+            }.also { wbGroup.addView(it) }
+        }
+        wbGroup.check(wbButtons.getValue(cameraSettings.whiteBalance).id)
+        val lockAe = form.check(getString(R.string.camera_lock_exposure), cameraSettings.lockExposure)
+
         AlertDialog.Builder(this)
             .setTitle(R.string.planner_settings_title)
             .setView(form.view)
@@ -760,6 +785,12 @@ class PlannerActivity : AppCompatActivity() {
                 alt.number()?.let { editor.defaultAltitude = it }
                 speed.number()?.let { editor.defaultSpeed = it }
                 if (applyAll.isChecked) editor.applyDefaultsToAll()
+                cameraSettings = CameraSettings(
+                    maxPhotoSpeed = CameraSettings.clampSpeed(photoSpeed.number() ?: cameraSettings.maxPhotoSpeed),
+                    whiteBalance = wbButtons.entries.firstOrNull { it.value.id == wbGroup.checkedRadioButtonId }?.key
+                        ?: cameraSettings.whiteBalance,
+                    lockExposure = lockAe.isChecked,
+                )
                 buttons.entries.firstOrNull { it.value.id == group.checkedRadioButtonId }
                     ?.let { editor.setFinishAction(it.key) }
                 refresh()
@@ -895,6 +926,11 @@ class PlannerActivity : AppCompatActivity() {
         editor.defaultSpeed = prefs.getFloat(PREF_SPEED, MissionLimits.DEFAULT_SPEED.toFloat()).toDouble()
         editor.mission.survey?.let { surveyParams = it.params }
         setSatellite(prefs.getBoolean(PREF_SATELLITE, false))
+        cameraSettings = CameraSettings(
+            maxPhotoSpeed = prefs.getFloat(PREF_CAM_SPEED, CameraSettings.DEFAULT_MAX_PHOTO_SPEED.toFloat()).toDouble(),
+            whiteBalance = runCatching { WhiteBalance.valueOf(prefs.getString(PREF_CAM_WB, null)!!) }.getOrDefault(WhiteBalance.AUTO),
+            lockExposure = prefs.getBoolean(PREF_CAM_AE_LOCK, false),
+        )
     }
 
     private fun restoreCamera(m: MapLibreMap) {
@@ -920,6 +956,9 @@ class PlannerActivity : AppCompatActivity() {
             putFloat(PREF_ALT, editor.defaultAltitude.toFloat())
             putFloat(PREF_SPEED, editor.defaultSpeed.toFloat())
             putBoolean(PREF_SATELLITE, satellite)
+            putFloat(PREF_CAM_SPEED, cameraSettings.maxPhotoSpeed.toFloat())
+            putString(PREF_CAM_WB, cameraSettings.whiteBalance.name)
+            putBoolean(PREF_CAM_AE_LOCK, cameraSettings.lockExposure)
             map?.cameraPosition?.let { cam ->
                 cam.target?.let {
                     putFloat(PREF_CAM_LAT, it.latitude.toFloat())
@@ -1029,6 +1068,9 @@ class PlannerActivity : AppCompatActivity() {
         private const val PREF_ALT = "defaultAltitude"
         private const val PREF_SPEED = "defaultSpeed"
         private const val PREF_SATELLITE = "satellite"
+        private const val PREF_CAM_SPEED = "cameraMaxPhotoSpeed"
+        private const val PREF_CAM_WB = "cameraWhiteBalance"
+        private const val PREF_CAM_AE_LOCK = "cameraLockExposure"
         private const val PREF_CAM_LAT = "camLat"
         private const val PREF_CAM_LNG = "camLng"
         private const val PREF_CAM_ZOOM = "camZoom"

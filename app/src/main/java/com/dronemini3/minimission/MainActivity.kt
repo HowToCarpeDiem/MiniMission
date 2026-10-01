@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnSimStop.setOnClickListener { SimulatorControl.stop() }
         binding.btnOpenPlanner.setOnClickListener { startActivity(Intent(this, PlannerActivity::class.java)) }
+        binding.btnOpenMedia.setOnClickListener { startActivity(Intent(this, MediaActivity::class.java)) }
 
         // Test osi Virtual Stick - tylko w symulatorze; bez niego misje sa zablokowane.
         binding.btnAxisTest.setOnClickListener {

@@ -67,6 +67,8 @@ class MissionController(
         val approachGain: Double = 0.5,
         val minApproachSpeed: Double = 0.5,
         val maxHorizontalSpeed: Double = MissionLimits.MAX_SPEED,
+        /** Limit predkosci na odcinkach ze zdjeciami (ostrosc, rolling shutter) - patrz [CameraSettings]. */
+        val maxPhotoLegSpeed: Double = MissionLimits.MAX_SPEED,
         /** Najkrotszy odstep miedzy zdjeciami, ktory aparat wytrzyma [s]. */
         val minPhotoIntervalSec: Double = CameraSpec.MINI_3.minPhotoIntervalSec,
         /** Ile ustabilizowac sie w punkcie przed zdjeciem [s] - dron musi wyhamowac, inaczej rozmazane zdjecie. */
@@ -131,7 +133,9 @@ class MissionController(
                     hover(s)
                 } else {
                     if (phase == MissionPhase.LEG) legPhotos(wp, s, actions)
-                    fly(dn, de, dist, wp.speed, targetAlt - s.altitude, legYaw(s))
+                    val photoLeg = phase == MissionPhase.LEG && (wp.photoIntervalM != null || wp.photoIntervalSec != null)
+                    val speed = if (photoLeg) min(wp.speed, config.maxPhotoLegSpeed) else wp.speed
+                    fly(dn, de, dist, speed, targetAlt - s.altitude, legYaw(s))
                 }
             }
 
