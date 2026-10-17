@@ -75,6 +75,9 @@ class MissionController(
         val settleBeforePhotoSec: Double = 1.5,
         /** Jak dlugo wisiec po zdjeciu w punkcie [s]. */
         val holdAfterPhotoSec: Double = 1.5,
+        /** Zdjecie w pasie tylko gdy kurs drona zgadza sie z kierunkiem pasa - inaczej obrot rozmazuje kadr
+         *  (realny lot 2026-10-17: zdjecia na zawrocie, kurs 79 zamiast 157, ostrosc 17 % mediany). */
+        val photoYawToleranceDeg: Double = 10.0,
     )
 
     init {
@@ -166,7 +169,12 @@ class MissionController(
         val canShoot = s.timeSec - lastPhotoTime >= config.minPhotoIntervalSec
         wp.photoIntervalM?.let { if (distanceSincePhoto >= it) photoPending = true }
         wp.photoIntervalSec?.let { if (s.timeSec - lastPhotoTime >= max(it, config.minPhotoIntervalSec)) photoPending = true }
-        if (photoPending && canShoot) actions += takePhoto(s)
+        if (photoPending && canShoot && yawAligned(s)) actions += takePhoto(s)
+    }
+
+    private fun yawAligned(s: AircraftState): Boolean {
+        val diff = kotlin.math.abs(normalizeYaw(s.yaw - legYaw(s)))
+        return diff <= config.photoYawToleranceDeg
     }
 
     private fun onArrived(s: AircraftState, actions: MutableList<MissionAction>) {
@@ -196,8 +204,8 @@ class MissionController(
         val next = waypoints[targetIndex]
         setGimbal(next, actions)
         distanceSincePhoto = 0.0
-        photoPending = next.photoIntervalM != null || next.photoIntervalSec != null // zdjecie na starcie odcinka
-        if (photoPending && s.timeSec - lastPhotoTime >= config.minPhotoIntervalSec) actions += takePhoto(s)
+        // Zdjecie na starcie odcinka - zrobi je legPhotos(), gdy dron skonczy obrot w kierunku pasa.
+        photoPending = next.photoIntervalM != null || next.photoIntervalSec != null
     }
 
     private fun takePhoto(s: AircraftState): MissionAction {

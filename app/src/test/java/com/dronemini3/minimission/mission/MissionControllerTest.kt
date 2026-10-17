@@ -23,7 +23,7 @@ class MissionControllerTest {
     private fun at(north: Double, east: Double, alt: Double = 30.0, speed: Double = 5.0) =
         Waypoint(lat0 + north / mPerDegLat, lng0 + east / mPerDegLng, alt, speed)
 
-    private data class Photo(val t: Double, val north: Double, val east: Double, val speed: Double)
+    private data class Photo(val t: Double, val north: Double, val east: Double, val speed: Double, val yawError: Double = 0.0)
 
     private class Run(
         val finished: Boolean,
@@ -46,6 +46,9 @@ class MissionControllerTest {
     ): Run {
         val c = MissionController(wps, config)
         var n = 0.0; var e = 0.0; var alt = startAlt
+        // Kurs dazy do zadanego z ograniczona predkoscia obrotu (jak prawdziwy dron).
+        var yaw = 0.0
+        val yawRate = 60.0
         var vn = 0.0; var ve = 0.0; var vu = 0.0
         var t = 0.0
         val visited = mutableListOf<Int>()
@@ -54,11 +57,11 @@ class MissionControllerTest {
         val track = mutableListOf<DoubleArray>()
         var maxH = 0.0; var maxV = 0.0
         while (t < maxTime && !c.isFinished) {
-            val out = c.update(AircraftState(lat0 + n / mPerDegLat, lng0 + e / mPerDegLng, alt, 0.0, t))
+            val out = c.update(AircraftState(lat0 + n / mPerDegLat, lng0 + e / mPerDegLng, alt, yaw, t))
             if (visited.lastOrNull() != out.targetIndex) visited += out.targetIndex
             out.actions.forEach {
                 when (it) {
-                    MissionAction.TakePhoto -> photos += Photo(t, n, e, hypot(vn, ve))
+                    MissionAction.TakePhoto -> photos += Photo(t, n, e, hypot(vn, ve), kotlin.math.abs(MissionController.normalizeYaw(yaw - out.command.yaw)))
                     is MissionAction.SetGimbal -> gimbal += it.pitch
                 }
             }
@@ -69,6 +72,8 @@ class MissionControllerTest {
             ve += (out.command.east - ve) * k
             vu += (out.command.up - vu) * k
             n += vn * dt; e += ve * dt; alt += vu * dt
+            val dy = MissionController.normalizeYaw(out.command.yaw - yaw)
+            yaw = MissionController.normalizeYaw(yaw + dy.coerceIn(-yawRate * dt, yawRate * dt))
             track += doubleArrayOf(t, n, e, alt, out.phase.ordinal.toDouble())
             t += dt
         }
@@ -127,10 +132,14 @@ class MissionControllerTest {
         val expected = Mission(waypoints = survey.waypoints).stats().photoCount
         assertTrue("zdjec ${r.photos.size}, szacunek $expected", abs(r.photos.size - expected) <= survey.lineCount)
         // Kolejne zdjecia nigdy blizej niz ~interwal (poza przejsciem miedzy liniami) i nie czesciej niz co 2 s.
+        val gaps = r.photos.zipWithNext { a, b -> hypot(b.north - a.north, b.east - a.east) }
+        val inLine = gaps.filter { it < survey.photoSpacing * 1.5 }.sorted()
+        assertEquals("typowy odstep w pasie", survey.photoSpacing, inLine[inLine.size / 2], survey.photoSpacing * 0.1)
         r.photos.zipWithNext { a, b ->
             assertTrue("odstep czasu ${b.t - a.t}", b.t - a.t >= 2.0 - 1e-9)
             val d = hypot(b.north - a.north, b.east - a.east)
-            assertTrue("odstep $d < ${survey.photoSpacing}", d >= survey.photoSpacing * 0.95)
+            // Zdjecie na koncu pasa celowo juz po polowie odstepu (pokrycie konca pasa), pozostale co pelny odstep.
+            assertTrue("odstep $d < polowa ${survey.photoSpacing}", d >= survey.photoSpacing * 0.5 - 0.5)
         }
     }
 
@@ -200,6 +209,19 @@ class MissionControllerTest {
         val transit = speeds.filter { it.first in 170.0..280.0 }
         assertTrue("maks. na odcinku ze zdjeciami: ${photoLeg.maxOf { it.second }}", photoLeg.maxOf { it.second } <= 4.0 + 0.05)
         assertTrue("maks. na przelocie: ${transit.maxOf { it.second }}", transit.maxOf { it.second } > 8.0)
+    }
+
+    @Test
+    fun `no photo is taken while the drone is still turning onto a line`() {
+        // Zawrot 180 stopni miedzy pasami (jak w realnym locie), zdjecia na obu pasach.
+        val wps = listOf(
+            at(0.0, 0.0), at(0.0, 120.0).copy(photoIntervalM = 15.0),
+            at(25.0, 120.0), at(25.0, 0.0).copy(photoIntervalM = 15.0),
+        )
+        val r = simulate(wps, startAlt = 30.0)
+        assertTrue(r.finished)
+        assertTrue(r.photos.size >= 14)
+        r.photos.forEach { assertTrue("zdjecie przy bledzie kursu ${it.yawError}", it.yawError <= 10.0 + 1e-9) }
     }
 
     @Test
