@@ -540,6 +540,7 @@ class PlannerActivity : AppCompatActivity() {
             aircraftConnected = ConnectionState.aircraftConnected.value == true,
             axes = MissionRunner.axes,
             simulator = simulator,
+            health = AircraftHealth.refresh(),
         )
         val s = editor.mission.stats()
         val message = buildString {
@@ -609,7 +610,8 @@ class PlannerActivity : AppCompatActivity() {
         val landing = t.goHomeState == "LANDING"
         val needsConfirm = t.landingConfirmationNeeded == true
 
-        binding.panelFlight.visibility = if (active || afterMission) View.VISIBLE else View.GONE
+        // Panel tez wtedy, gdy dron jest w powietrzu bez komunikatu (np. po RTH z aplikacji).
+        binding.panelFlight.visibility = if (active || afterMission || flying) View.VISIBLE else View.GONE
         binding.btnFlightStop.visibility = if (active) View.VISIBLE else View.GONE
         val hovering = !active && flying && !returning && !landing && !needsConfirm
         binding.btnFlightLand.visibility = if (needsConfirm || hovering) View.VISIBLE else View.GONE
@@ -631,9 +633,9 @@ class PlannerActivity : AppCompatActivity() {
             returning -> getString(R.string.flight_returning, (t.distanceToHome ?: 0.0).roundToInt(), alt)
             landing -> getString(R.string.flight_landing, alt)
             // Na ziemi: wynik misji (DONE) + "na ziemi"; po STOP/przerwaniu samo "na ziemi" (bez starych komunikatow).
-            !flying && afterMission ->
-                if (s.state == MissionRunner.State.DONE) "${s.text}\n${getString(R.string.flight_landed)}"
-                else getString(R.string.flight_landed)
+            // Na ziemi: zawsze ostatni komunikat (np. powod odrzuconego startu) + "na ziemi".
+            // Statycznych tekstow typu "Powrot do startu…" juz nie ma (returnHome nie ustawia tekstu).
+            !flying && afterMission -> "${s.text}\n${getString(R.string.flight_landed)}"
             // Po STOP / przerwaniu: rzeczywisty stan zamiast ostatniego komunikatu
             // (np. "Powrot do startu…", gdy DJI przyjal RTH, ale go nie wykonal).
             hovering -> getString(R.string.flight_hovering, alt, (t.distanceToHome ?: 0.0).roundToInt())

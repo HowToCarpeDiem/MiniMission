@@ -90,6 +90,27 @@ class PreflightTest {
     }
 
     @Test
+    fun `dji health warnings - serious blocks, caution warns, notice ignored`() {
+        val serious = Preflight.check(mission, 120.0, goodTelemetry, 0, true, axes, true,
+            health = listOf(HealthItem(HealthItem.SERIOUS, "Kompas wymaga kalibracji")))
+        assertFalse(serious.canStart)
+        assertTrue(serious.errors.single().contains("Kompas"))
+
+        val caution = Preflight.check(mission, 120.0, goodTelemetry, 0, true, axes, true,
+            health = listOf(HealthItem(HealthItem.CAUTION, "Silny wiatr"), HealthItem(1, "Info")))
+        assertTrue(caution.canStart)
+        assertTrue(caution.warnings.single().contains("Silny wiatr"))
+    }
+
+    @Test
+    fun `takeoff failure codes are described in polish`() {
+        assertTrue(TakeoffFailure.describe("SHOULD_CHECK_BLADE_INSTALL")!!.contains("śmigła"))
+        assertTrue(TakeoffFailure.describe("SOME_NEW_CODE") == "SOME_NEW_CODE")
+        assertTrue(TakeoffFailure.describe("NONE") == null)
+        assertTrue(TakeoffFailure.describe(null) == null)
+    }
+
+    @Test
     fun `gps level parsing`() {
         assertTrue(Preflight.gpsLevel("LEVEL_4") == 4)
         assertTrue(Preflight.gpsLevel("UNKNOWN") == null)

@@ -18,6 +18,7 @@ Dron musi stać na ziemi.</string>
     <string name="sim_needs_drone">Najpierw połącz drona</string>
     <string name="axis_test">Test osi (symulator)</string>
     <string name="axis_none">Osie: brak testu – misje zablokowane</string>
+    <string name="health_ok">Ostrzeżenia DJI: brak</string>
     <string name="axis_ok">Osie: %1$s</string>
     <string name="flight_stop">STOP – zawiśnij</string>
     <string name="flight_rth">Powrót (RTH)</string>

@@ -160,7 +160,8 @@ object MissionRunner {
         releaseControl {
             action(FlightControllerKey.KeyStartGoHome, "powrót do startu")
         }
-        setStatus(current.copy(state = State.ABORTED, text = "Powrót do startu (RTH)…"))
+        // Bez statycznego tekstu - panel pokazuje rzeczywisty stan powrotu z telemetrii.
+        setStatus(current.copy(state = State.ABORTED, text = ""))
     }
 
     /** Ochrona ladowania: dron wisi ~0,5 m nad ziemia i czeka - potwierdzenie laduje. */
@@ -340,7 +341,12 @@ object MissionRunner {
                         setStatus(current.copy(text = "Czekam na gotowość drona do startu… (${TAKEOFF_RETRIES - retriesLeft + 1}/$TAKEOFF_RETRIES)"))
                         handler.postDelayed({ if (current.isActive) takeOffIfNeeded(retriesLeft - 1, then) }, TAKEOFF_RETRY_MS)
                     } else {
-                        abort("Start nieudany: ${error.errorCode()} ${error.description() ?: ""}")
+                        // SDK podaje tylko ogolny kod - dolaczamy ostrzezenia DJI, ktore zwykle sa prawdziwym powodem.
+                        val why = listOfNotNull(takeoffBlockReason(), AircraftHealth.summary().ifEmpty { null }).joinToString("; ")
+                        abort(
+                            "DJI odrzucił start (${error.errorCode()}). " +
+                                if (why.isNotEmpty()) "Powód wg drona: $why" else "Dron nie podał powodu – spróbuj wystartować w DJI Fly w tym miejscu."
+                        )
                     }
                 }
             },
@@ -359,6 +365,26 @@ object MissionRunner {
             "Takeoff diag: battery=${t.batteryPercent}% rcBattery=${t.rcBatteryPercent}% lowBatteryWarning=$lowWarn threshold=$lowThreshold% " +
                 "flying=${t.isFlying} motors=${t.motorsOn} mode=${t.flightMode} gps=${t.satellites}/${t.gpsLevel} goHome=$goHome",
         )
+        Log.w(TAG, "Takeoff diag health: " + AircraftHealth.refresh().joinToString { "[${it.level}] ${it.code} ${it.title}: ${it.description}" } +
+            " | flySafe: " + AircraftHealth.flySafe.value.orEmpty().joinToString())
+        Log.w(
+            TAG,
+            "Takeoff diag FC: takeoffFailure=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyTakeoffFailureError))} " +
+                "motorStartFailure=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyMotorStartFailureError))} " +
+                "notAllowMotorStart=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyNotAllowMotorStart))} " +
+                "lockMotors=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyLockMotors))} " +
+                "firstTakeOffNeedProhibit=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyFirstTakeOffNeedProhibit))} " +
+                "firstTakeOffCheckedBlade=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyFirstTakeOffHadCheckedBlade))} " +
+                "armPresent=${km.getValue(KeyTools.createKey(FlightControllerKey.KeyArmPresentReqTakeOff))}",
+        )
+    }
+
+    /** Konkretny powod odmowy startu wg kontrolera lotu (po polsku) albo null. */
+    private fun takeoffBlockReason(): String? {
+        val km = KeyManager.getInstance()
+        val code = km.getValue(KeyTools.createKey(FlightControllerKey.KeyTakeoffFailureError))?.name
+            ?: km.getValue(KeyTools.createKey(FlightControllerKey.KeyMotorStartFailureError))?.name
+        return TakeoffFailure.describe(code)
     }
 
     private fun waitAirborne(since: Long, then: () -> Unit) {

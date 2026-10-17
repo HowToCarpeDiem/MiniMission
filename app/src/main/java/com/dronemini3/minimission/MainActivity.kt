@@ -67,10 +67,17 @@ class MainActivity : AppCompatActivity() {
             val s = MissionRunner.status.value
             val axes = MissionRunner.axesLive.value
             val axesText = axes?.let { getString(R.string.axis_ok, it.describe()) } ?: getString(R.string.axis_none)
-            binding.tvRunner.text = if (s == null || s.text.isEmpty()) axesText else "$axesText\n${s.text}"
+            // Ostrzezenia DJI (to samo, co DJI Fly pokazuje na zolto/czerwono) + komunikaty o strefach GEO.
+            val health = AircraftHealth.items.value.orEmpty().map { "⚠ ${it.title}" } +
+                AircraftHealth.flySafe.value.orEmpty().map { "⚠ $it" }
+            val healthText = if (health.isEmpty()) getString(R.string.health_ok) else health.joinToString("\n")
+            val runnerText = if (s == null || s.text.isEmpty()) "" else "\n${s.text}"
+            binding.tvRunner.text = "$axesText\n$healthText$runnerText"
             binding.btnRunnerStop.visibility = if (s?.isActive == true) View.VISIBLE else View.GONE
         }
         MissionRunner.status.observe(this) { updateRunner() }
+        AircraftHealth.items.observe(this) { updateRunner() }
+        AircraftHealth.flySafe.observe(this) { updateRunner() }
         // Test osi uruchomiony z tego ekranu - przy wyjsciu z aplikacji zatrzymujemy go (dron wisi).
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {

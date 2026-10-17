@@ -18,6 +18,56 @@ data class PreflightResult(val errors: List<String>, val warnings: List<String>)
  * (test 2026-10-01), a aplikacja myslala, ze dalej leci misje.
  * @return powod przerwania misji albo null, gdy misja moze trwac.
  */
+/**
+ * Ostrzezenie z diagnostyki DJI (to samo, co DJI Fly pokazuje na zolto/czerwono).
+ * [level]: 0 NORMAL, 1 NOTICE, 2 CAUTION, 3 WARNING, 4 SERIOUS_WARNING.
+ */
+data class HealthItem(val level: Int, val title: String, val description: String = "", val code: String = "") {
+    companion object {
+        const val CAUTION = 2
+        const val SERIOUS = 4
+    }
+}
+
+/**
+ * Opis po polsku powodu odmowy startu z KeyTakeoffFailureError / KeyMotorStartFailureError
+ * (enum FCMotorStartFailureError). Nieznane kody zwracane sa doslownie.
+ */
+object TakeoffFailure {
+    private val pl = mapOf(
+        "SHOULD_CHECK_BLADE_INSTALL" to "dron wymaga potwierdzenia, że śmigła są założone",
+        "MISSING_PROPELLER" to "brak śmigła",
+        "COMPASS_ERROR" to "błąd kompasu – skalibruj kompas w DJI Fly",
+        "COMPASS_ABNORMAL" to "nieprawidłowe odczyty kompasu – odsuń drona od metalu i skalibruj kompas",
+        "COMPASS_LARGE_NOISE" to "zakłócenia kompasu – odsuń drona od metalu/zbrojenia",
+        "IMU_NEED_CALIBRATION" to "IMU wymaga kalibracji (DJI Fly)",
+        "IMU_WARMING_UP" to "IMU się nagrzewa – odczekaj chwilę",
+        "TEMPERATURE_TOO_LOW" to "bateria za zimna – rozgrzej ją",
+        "BATTERY_NOT_READY" to "bateria nie jest gotowa",
+        "LOW_VOLTAGE" to "za niskie napięcie baterii",
+        "SERIOU_LOW_POWER" to "krytycznie niski poziom baterii",
+        "SIMULATOR_MODE" to "dron jest w trybie symulatora",
+        "SIMULATOR_STARTED" to "symulator jest włączony",
+        "IN_NO_FLY_ZONE" to "strefa zakazu lotów",
+        "FLYSAFE_DATABASE_FAIL" to "nieaktualna baza stref GEO w aplikacji",
+        "MOTOR_FAIL_RC_BATTERY_LOW" to "za niska bateria pilota",
+        "RC_THROTTLE_IS_NOT_IN_MIDDLE" to "drążek gazu nie jest w środku – puść drążki",
+        "ATTITUDE_ABNORMAL" to "dron nie stoi poziomo",
+        "ATTI_ANGLE_OVER" to "dron stoi zbyt pochyło",
+        "ARM_NOT_PRESENT" to "ramiona drona nie są rozłożone",
+        "NOVICE_PROTECTED" to "tryb dla początkujących blokuje start",
+        "COUNTRY_LIMIT" to "ograniczenie dla kraju/regionu",
+        "DONT_REALNAME" to "wymagana rejestracja/weryfikacja w DJI",
+        "LOCK_BY_APP" to "silniki zablokowane przez aplikację",
+        "USB_CONNECTED" to "dron jest podłączony kablem USB",
+        "GPS_SIGN_INVALID" to "nieprawidłowy sygnał GPS",
+        "SDCARD_EXCEPTION" to "problem z kartą SD",
+    )
+
+    fun describe(code: String?): String? =
+        code?.takeIf { it != "NONE" && it != "UNKNOWN" && it.isNotBlank() }?.let { pl[it] ?: it }
+}
+
 object Takeover {
     fun reason(t: Telemetry): String? = when {
         t.goHomeState == "RETURNING_TO_HOME" -> "Dron wraca do startu (przycisk RTH lub automatyczny powrót) – misja przerwana."
@@ -53,6 +103,7 @@ object Preflight {
         aircraftConnected: Boolean,
         axes: StickAxes?,
         simulator: Boolean,
+        health: List<HealthItem> = emptyList(),
     ): PreflightResult {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -103,6 +154,12 @@ object Preflight {
                 val far = wps.maxOf { GeoMath.distance(t.lat, t.lng, it.lat, it.lng) }
                 if (far > VLOS_WARNING_M) warnings += "Trasa oddala się do ${far.toInt()} m – utrzymaj drona w zasięgu wzroku."
             }
+        }
+
+        // Ostrzezenia DJI: krytyczne blokuja start (DJI i tak by go odrzucil), pozostale do swiadomego potwierdzenia.
+        health.filter { it.level >= HealthItem.CAUTION }.forEach {
+            val line = "DJI: ${it.title}" + if (it.description.isNotBlank()) " – ${it.description}" else ""
+            if (it.level >= HealthItem.SERIOUS) errors += line else warnings += line
         }
 
         if (!simulator) {

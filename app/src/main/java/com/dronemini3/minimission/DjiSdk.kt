@@ -35,6 +35,7 @@ object DjiSdk {
                 ConnectionState.registered.postValue(true)
                 watchLinks()
                 MissionRunner.init(context.applicationContext)
+                AircraftHealth.init()
             }
 
             override fun onRegisterFailure(error: IDJIError) {
