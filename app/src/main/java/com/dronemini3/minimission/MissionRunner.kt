@@ -94,6 +94,7 @@ object MissionRunner {
     private const val PHOTO_RETRY_MS = 800L
     private const val CAMERA_SETTLE_MS = 1500L
     private const val GIMBAL_CHECK_MS = 1500L
+    private const val CANCEL_VERIFY_MS = 1500L
     private const val GIMBAL_TOLERANCE_DEG = 5.0
     /**
      * Tuz po wlaczeniu symulatora (i pewnie po wlaczeniu drona) start jest odrzucany kodem -7
@@ -174,7 +175,30 @@ object MissionRunner {
     }
 
     /** Przerwanie automatycznego ladowania - dron zawisa, steruje pilot. */
-    fun cancelLanding() = action(FlightControllerKey.KeyStopAutoLanding, "anulowanie lądowania")
+    fun cancelLanding() {
+        KeyManager.getInstance().performAction(
+            KeyTools.createKey(FlightControllerKey.KeyStopAutoLanding),
+            object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                override fun onSuccess(result: EmptyMsg?) {
+                    Log.i(TAG, "Action ok: anulowanie lądowania")
+                    if (current.notice.isNotEmpty()) setStatus(current.copy(notice = ""))
+                }
+
+                // Test 2026-10-17: REQUEST_TIMEOUT, a dron i tak sie zatrzymal - brak odpowiedzi to nie porazka.
+                // Po chwili sprawdzamy telemetrie; jesli dalej laduje (np. koncowka RTH), probujemy przerwac powrot.
+                override fun onFailure(error: IDJIError) {
+                    Log.w(TAG, "Stop auto landing reported $error - verifying")
+                    photoHandler.postDelayed({
+                        if (TelemetryMonitor.latest().goHomeState == "LANDING") {
+                            action(FlightControllerKey.KeyStopGoHome, "anulowanie lądowania")
+                        } else {
+                            Log.i(TAG, "Landing stopped despite error report")
+                        }
+                    }, CANCEL_VERIFY_MS)
+                }
+            },
+        )
+    }
 
     /** Przerwanie trwajacego powrotu do domu - dron zawisa, steruje pilot. */
     fun cancelReturnHome() = action(FlightControllerKey.KeyStopGoHome, "anulowanie powrotu")
