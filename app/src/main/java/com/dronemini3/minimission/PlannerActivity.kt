@@ -420,7 +420,11 @@ class PlannerActivity : AppCompatActivity() {
         btnFly.setOnClickListener { showPreflight() }
         btnFlightStop.setOnClickListener { MissionRunner.stop() }
         btnFlightRth.setOnClickListener { onFlightRthClick() }
-        btnFlightLand.setOnClickListener { MissionRunner.confirmLanding() }
+        // Ten sam przycisk: potwierdzenie przy ochronie ladowania albo "laduj tutaj", gdy dron wisi.
+        btnFlightLand.setOnClickListener {
+            if (TelemetryMonitor.latest().landingConfirmationNeeded == true) MissionRunner.confirmLanding()
+            else MissionRunner.landHere()
+        }
 
         btnAreaUndo.setOnClickListener { areaVertices.removeLastOrNull(); refresh() }
         btnAreaParams.setOnClickListener { showSurveyParamsDialog() }
@@ -607,10 +611,18 @@ class PlannerActivity : AppCompatActivity() {
 
         binding.panelFlight.visibility = if (active || afterMission) View.VISIBLE else View.GONE
         binding.btnFlightStop.visibility = if (active) View.VISIBLE else View.GONE
-        binding.btnFlightLand.visibility = if (needsConfirm) View.VISIBLE else View.GONE
+        val hovering = !active && flying && !returning && !landing && !needsConfirm
+        binding.btnFlightLand.visibility = if (needsConfirm || hovering) View.VISIBLE else View.GONE
+        binding.btnFlightLand.setText(if (needsConfirm) R.string.flight_confirm_landing else R.string.flight_land_here)
         // RTH tylko w powietrzu; w trakcie powrotu ten sam przycisk go przerywa.
         binding.btnFlightRth.visibility = if (flying && !needsConfirm) View.VISIBLE else View.GONE
-        binding.btnFlightRth.setText(if (returning || landing) R.string.flight_cancel_rth else R.string.flight_rth)
+        binding.btnFlightRth.setText(
+            when {
+                returning -> R.string.flight_cancel_rth
+                landing -> R.string.flight_cancel_landing
+                else -> R.string.flight_rth
+            }
+        )
 
         val alt = (t.altitude ?: 0.0).roundToInt()
         val main = when {
@@ -618,13 +630,21 @@ class PlannerActivity : AppCompatActivity() {
             needsConfirm -> getString(R.string.flight_landing_needed)
             returning -> getString(R.string.flight_returning, (t.distanceToHome ?: 0.0).roundToInt(), alt)
             landing -> getString(R.string.flight_landing, alt)
-            !flying && afterMission -> "${s.text}\n${getString(R.string.flight_landed)}"
+            // Na ziemi: wynik misji (DONE) + "na ziemi"; po STOP/przerwaniu samo "na ziemi" (bez starych komunikatow).
+            !flying && afterMission ->
+                if (s.state == MissionRunner.State.DONE) "${s.text}\n${getString(R.string.flight_landed)}"
+                else getString(R.string.flight_landed)
+            // Po STOP / przerwaniu: rzeczywisty stan zamiast ostatniego komunikatu
+            // (np. "Powrot do startu…", gdy DJI przyjal RTH, ale go nie wykonal).
+            hovering -> getString(R.string.flight_hovering, alt, (t.distanceToHome ?: 0.0).roundToInt())
             else -> s.text
         }
         val photos = if (s.photosOk + s.photosFailed > 0) {
             "\nZdjęcia: ${s.photosOk}" + if (s.photosFailed > 0) " (błędy: ${s.photosFailed})" else ""
         } else ""
-        binding.tvFlight.text = main + photos
+        // Ostatni blad akcji tylko gdy dron jest jeszcze w powietrzu (na ziemi juz nieistotny).
+        val notice = if (flying && s.notice.isNotEmpty()) "\n${s.notice}" else ""
+        binding.tvFlight.text = main + notice + photos
 
         // Przelaczenie edycji tylko przy zmianie aktywnosci (refresh zapisuje szkic - nie przy kazdej telemetrii).
         if (active != flightUiActive) {
@@ -638,8 +658,12 @@ class PlannerActivity : AppCompatActivity() {
 
     private fun onFlightRthClick() {
         val state = TelemetryMonitor.latest().goHomeState
-        if (state == "RETURNING_TO_HOME" || state == "LANDING") MissionRunner.cancelReturnHome()
-        else MissionRunner.returnHome()
+        when (state) {
+            "RETURNING_TO_HOME" -> MissionRunner.cancelReturnHome()
+            // Ladowanie (automatyczne albo koncowka RTH) przerywa sie inna komenda niz powrot.
+            "LANDING" -> MissionRunner.cancelLanding()
+            else -> MissionRunner.returnHome()
+        }
     }
 
     // ---------- Obszar: parametry i generowanie ----------

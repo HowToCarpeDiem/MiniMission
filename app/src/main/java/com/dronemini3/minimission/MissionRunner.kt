@@ -73,6 +73,8 @@ object MissionRunner {
         val text: String = "",
         val photosOk: Int = 0,
         val photosFailed: Int = 0,
+        /** Ostatni blad akcji DJI (zastepowany, nie dopisywany). */
+        val notice: String = "",
     ) {
         val isActive get() = state in setOf(State.STARTING, State.TAKING_OFF, State.RUNNING, State.AXIS_TEST)
     }
@@ -164,6 +166,15 @@ object MissionRunner {
     /** Ochrona ladowania: dron wisi ~0,5 m nad ziemia i czeka - potwierdzenie laduje. */
     fun confirmLanding() = action(FlightControllerKey.KeyConfirmLanding, "potwierdzenie lądowania")
 
+    /** Automatyczne ladowanie w miejscu (np. po STOP blisko pilota). */
+    fun landHere() {
+        if (current.isActive) return
+        action(FlightControllerKey.KeyStartAutoLanding, "lądowanie")
+    }
+
+    /** Przerwanie automatycznego ladowania - dron zawisa, steruje pilot. */
+    fun cancelLanding() = action(FlightControllerKey.KeyStopAutoLanding, "anulowanie lądowania")
+
     /** Przerwanie trwajacego powrotu do domu - dron zawisa, steruje pilot. */
     fun cancelReturnHome() = action(FlightControllerKey.KeyStopGoHome, "anulowanie powrotu")
 
@@ -175,6 +186,8 @@ object MissionRunner {
         if (ConnectionState.aircraftConnected.value == false) return abort("Utrata połączenia z dronem – działa jego własne zabezpieczenie (RTH).")
         if (now - TelemetryMonitor.lastUpdateMs > STALE_TELEMETRY_MS) return abort("Brak telemetrii – misja przerwana, dron wisi.")
         val t = TelemetryMonitor.latest()
+        // Przejecie przez pilota / DJI (RTH, ladowanie) - nie czekamy na powiadomienie Virtual Stick.
+        Takeover.reason(t)?.let { return abort(it) }
         if (t.lat == null || t.lng == null || !Telemetry.isValidCoord(t.lat, t.lng)) return abort("Utrata pozycji GPS – dron wisi.")
         val state = AircraftState(t.lat, t.lng, t.altitude ?: 0.0, t.yaw ?: 0.0, now / 1000.0)
 
@@ -545,10 +558,15 @@ object MissionRunner {
         KeyManager.getInstance().performAction(
             KeyTools.createKey(key),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
-                override fun onSuccess(result: EmptyMsg?) { Log.i(TAG, "Action ok: $name") }
+                override fun onSuccess(result: EmptyMsg?) {
+                    Log.i(TAG, "Action ok: $name")
+                    if (current.notice.isNotEmpty()) setStatus(current.copy(notice = ""))
+                }
+
                 override fun onFailure(error: IDJIError) {
                     Log.e(TAG, "Action failed ($name): $error")
-                    setStatus(current.copy(text = "${current.text}\nNie udało się: $name (${error.errorCode()}) – użyj pilota!"))
+                    // Jeden, ostatni komunikat - wczesniej bledy dopisywaly sie do tekstu statusu.
+                    setStatus(current.copy(notice = "Nie udało się: $name (${error.errorCode()}) – użyj pilota!"))
                 }
             },
         )

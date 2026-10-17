@@ -78,6 +78,18 @@ class PreflightTest {
     }
 
     @Test
+    fun `takeover detection during a mission`() {
+        val flying = goodTelemetry.copy(isFlying = true, goHomeState = "IDLE")
+        assertTrue(Takeover.reason(flying) == null)
+        assertTrue(Takeover.reason(flying.copy(goHomeState = "RETURNING_TO_HOME")) != null)
+        assertTrue(Takeover.reason(flying.copy(goHomeState = "LANDING")) != null)
+        assertTrue(Takeover.reason(flying.copy(landingConfirmationNeeded = true)) != null)
+        assertTrue(Takeover.reason(flying.copy(isFlying = false)) != null)
+        // Brak odczytu (null) nie przerywa misji - decyduja inne zabezpieczenia.
+        assertTrue(Takeover.reason(flying.copy(isFlying = null, goHomeState = null)) == null)
+    }
+
+    @Test
     fun `gps level parsing`() {
         assertTrue(Preflight.gpsLevel("LEVEL_4") == 4)
         assertTrue(Preflight.gpsLevel("UNKNOWN") == null)

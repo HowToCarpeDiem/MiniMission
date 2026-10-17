@@ -25,11 +25,14 @@ Dron musi stać na ziemi.</string>
     <string name="flight_preflight_title">Kontrola przed lotem</string>
     <string name="flight_stopped_background">Aplikacja zniknęła z ekranu – misja zatrzymana, dron wisi. Steruj pilotem.</string>
     <string name="flight_confirm_landing">Potwierdź lądowanie</string>
+    <string name="flight_cancel_landing">Anuluj lądowanie</string>
     <string name="flight_cancel_rth">Anuluj powrót</string>
     <string name="flight_landing_needed">Dron wisi tuż nad ziemią i czeka na potwierdzenie lądowania (ochrona lądowania DJI). Naciśnij „Potwierdź lądowanie” albo przytrzymaj drążek gazu w dół.</string>
     <string name="flight_returning">Powrót do startu: %1$d m · wys. %2$d m</string>
     <string name="flight_landing">Lądowanie… wys. %1$d m</string>
     <string name="flight_landed">Dron na ziemi ✓</string>
+    <string name="flight_land_here">Ląduj tutaj</string>
+    <string name="flight_hovering">Dron w powietrzu · wys. %1$d m · %2$d m od startu. Steruj pilotem albo użyj przycisków.</string>
     <string name="flight_go">START MISJI</string>
     <string name="flight_safety">Podczas lotu: czerwony STOP w aplikacji zatrzymuje misję (dron zawisa, sterujesz pilotem). Przytrzymanie przycisku RTH na pilocie zawsze przerywa misję i sprowadza drona do startu.</string>
     <string name="axis_test_confirm">Test osi: dron wystartuje w symulatorze, poleci 3 s w przód i 3 s w bok, potem zawiśnie. Śmigła zdjęte, symulator włączony?</string>

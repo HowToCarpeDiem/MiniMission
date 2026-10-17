@@ -12,6 +12,22 @@ data class PreflightResult(val errors: List<String>, val warnings: List<String>)
     val canStart get() = errors.isEmpty()
 }
 
+/**
+ * Czy dron jest juz pod kontrola kogos innego niz misja. Sprawdzane w kazdym cyklu sterowania,
+ * bo DJI nie zawsze zglasza utrate Virtual Stick: przy RTH z pilota stan VS zostawal "wlaczony"
+ * (test 2026-10-01), a aplikacja myslala, ze dalej leci misje.
+ * @return powod przerwania misji albo null, gdy misja moze trwac.
+ */
+object Takeover {
+    fun reason(t: Telemetry): String? = when {
+        t.goHomeState == "RETURNING_TO_HOME" -> "Dron wraca do startu (przycisk RTH lub automatyczny powrót) – misja przerwana."
+        t.goHomeState == "LANDING" -> "Dron ląduje – misja przerwana."
+        t.landingConfirmationNeeded == true -> "Dron czeka na potwierdzenie lądowania – misja przerwana."
+        t.isFlying == false -> "Dron jest na ziemi – misja przerwana."
+        else -> null
+    }
+}
+
 object Preflight {
 
     const val MIN_BATTERY_PERCENT = 40
