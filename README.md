@@ -1,8 +1,12 @@
 # MiniMission
 
-Free Android app for planning and flying **automated missions with the DJI Mini 3** – waypoint routes
+Free Android app for planning and **flying automated missions with the DJI Mini 3** – waypoint routes
 and area mapping (photo grids for orthophotos and 3D models). DJI Fly has no waypoint missions for
 the Mini 3, so this app flies them itself through the DJI Mobile SDK V5 (Virtual Stick).
+
+The goal of the project is to make mission planning and automated flights – including mapping
+for orthophotos and 3D models – possible on **consumer drones**, not only on DJI's enterprise
+models.
 
 > ⚠️ **Experimental software – fly at your own risk.** The Mini 3 has no obstacle avoidance.
 > Always keep the drone in sight, keep your hands on the remote and follow your local drone laws.
@@ -16,7 +20,7 @@ the Mini 3, so this app flies them itself through the DJI Mobile SDK V5 (Virtual
 | **Exact values for a point** | **Diagnostics screen** |
 | ![Point editor](docs/screenshots/edit-point.jpg) | ![Diagnostics screen](docs/screenshots/main.jpg) |
 
-Result of an area mission flown with the app – dense point cloud and camera positions:
+Result of an area mission flown with the app – dense point cloud (after processing) and camera positions:
 
 ![Dense cloud and camera positions](docs/screenshots/dense-cloud.png)
 
@@ -45,8 +49,10 @@ rising ground.
 
 ## Requirements
 
-- DJI Mini 3 (tested with the standard Mini 3, not Pro) and an **RC-N1 / RC-N2** remote
-  (the version without a screen – the phone is connected by cable).
+- **Tested on DJI Mini 3 + RC-N1.** Mini 3 Pro and Mini 4 Pro are supported by the DJI SDK and
+  may work, but are untested (the area-mapping overlap is calculated for the Mini 3 camera).
+- An **RC-N1 / RC-N2** remote – the version without a screen, with the phone connected by cable.
+  Remotes with a built-in screen (DJI RC, RC 2) are not supported.
 - Android phone, 64-bit (arm64), Android 7.0 or newer.
 - Internet on the first launch – the DJI SDK registers the app with DJI servers.
 
