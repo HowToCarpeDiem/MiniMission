@@ -1,11 +1,14 @@
 package com.dronemini3.minimission.mission
 
+import com.dronemini3.minimission.tr
+
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Zapis misji jako JSON. Pole "version" pozwala czytac starsze pliki.
- * v1: punkty (lat, lng, altitude, speed). v2: + gimbalPitch, photoIntervalM, photoIntervalSec, photoAtWaypoint, survey.
+ * v1: punkty (lat, lng, altitude, speed). v2: + gimbalPitch, photoIntervalM, photoIntervalSec, photoAtWaypoint, poiLat/poiLng, survey;
+ * opcjonalne heading (starsze wersje aplikacji je pomijaja).
  */
 object MissionJson {
 
@@ -27,10 +30,13 @@ object MissionJson {
                     wp.photoIntervalM?.let { put("photoIntervalM", it) }
                     wp.photoIntervalSec?.let { put("photoIntervalSec", it) }
                     if (wp.photoAtWaypoint) put("photoAtWaypoint", true)
+                    wp.poi?.let { put("poiLat", it.lat); put("poiLng", it.lng) }
+                    wp.heading?.let { put("heading", it) }
                 })
             }
         })
         m.survey?.let { put("survey", surveyToJson(it)) }
+        m.transitAltitude?.let { put("transitAltitude", it) }
     }.toString(2)
 
     /** @throws IllegalArgumentException przy blednym/nieobslugiwanym pliku. */
@@ -38,10 +44,10 @@ object MissionJson {
         val o = try {
             JSONObject(text)
         } catch (e: org.json.JSONException) {
-            throw IllegalArgumentException("Niepoprawny JSON misji", e)
+            throw IllegalArgumentException(tr("Invalid mission JSON", "Niepoprawny JSON misji"), e)
         }
         val version = o.optInt("version", -1)
-        require(version in SUPPORTED) { "Nieobslugiwana wersja pliku misji: $version" }
+        require(version in SUPPORTED) { tr("Unsupported mission file version: ", "Nieobsługiwana wersja pliku misji: ") + version }
         val arr = o.getJSONArray("waypoints")
         val waypoints = (0 until arr.length()).map { i ->
             val w = arr.getJSONObject(i)
@@ -55,12 +61,18 @@ object MissionJson {
                 photoIntervalM = w.optDoubleOrNull("photoIntervalM")?.takeIf { it > 0 },
                 photoIntervalSec = w.optDoubleOrNull("photoIntervalSec")?.takeIf { it > 0 },
                 photoAtWaypoint = w.optBoolean("photoAtWaypoint", false),
+                poi = w.optDoubleOrNull("poiLat")?.let { lat -> w.optDoubleOrNull("poiLng")?.let { GeoPoint(lat, it) } },
+                heading = w.optDoubleOrNull("heading")?.let(Headings::norm),
             )
         }
         val finish = runCatching { FinishAction.valueOf(o.optString("finishAction")) }
             .getOrDefault(FinishAction.RETURN_HOME)
         val survey = o.optJSONObject("survey")?.let { runCatching { surveyFromJson(it) }.getOrNull() }
-        return Mission(name = o.optString("name", ""), waypoints = waypoints, finishAction = finish, survey = survey)
+        val transit = o.optDoubleOrNull("transitAltitude")?.let(MissionLimits::clampAltitude)
+        return Mission(
+            name = o.optString("name", ""), waypoints = waypoints, finishAction = finish,
+            survey = survey, transitAltitude = transit,
+        )
     }
 
     private fun surveyToJson(s: SurveyPlan) = JSONObject().apply {

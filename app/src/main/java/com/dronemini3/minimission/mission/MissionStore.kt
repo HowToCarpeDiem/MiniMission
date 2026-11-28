@@ -1,5 +1,7 @@
 package com.dronemini3.minimission.mission
 
+import com.dronemini3.minimission.tr
+
 import java.io.File
 
 /** Misje zapisane jako pliki JSON w prywatnym katalogu aplikacji. */
@@ -15,9 +17,11 @@ class MissionStore(baseDir: File) {
             ?: emptyList()
 
     fun save(m: Mission) {
-        require(m.name.isNotBlank()) { "Misja musi miec nazwe" }
+        require(m.name.isNotBlank()) { tr("The mission needs a name", "Misja musi mieć nazwę") }
         fileFor(m.name).writeText(MissionJson.toJson(m))
     }
+
+    fun exists(name: String) = fileFor(name).exists()
 
     fun load(name: String): Mission = MissionJson.fromJson(fileFor(name).readText())
 

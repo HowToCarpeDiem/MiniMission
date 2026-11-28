@@ -53,19 +53,22 @@ data class Telemetry(
         fun d(v: Double?, pattern: String) = v?.let { String.format(Locale.US, pattern, it) } ?: "—"
         fun <T> o(v: T?) = v?.toString() ?: "—"
         val pos = if (lat != null && lng != null && isValidCoord(lat, lng))
-            String.format(Locale.US, "%.6f, %.6f", lat, lng) else "brak fixa"
+            String.format(Locale.US, "%.6f, %.6f", lat, lng) else tr("no fix", "brak fixa")
         return buildString {
-            appendLine("Pozycja:     $pos")
-            appendLine("Wysokość:    ${d(altitude, "%.1f m")}")
-            appendLine("Od startu:   ${d(distanceToHome, "%.0f m")}")
+            appendLine(tr("Position:    ", "Pozycja:     ") + pos)
+            appendLine(tr("Altitude:    ", "Wysokość:    ") + d(altitude, "%.1f m"))
+            appendLine(tr("From home:   ", "Od startu:   ") + d(distanceToHome, "%.0f m"))
             appendLine("GPS:         ${o(satellites)} sat, ${o(gpsLevel)}")
-            appendLine("Bateria:     ${batteryPercent?.let { "$it %" } ?: "—"}   pilot: ${rcBatteryPercent?.let { "$it %" } ?: "—"}")
-            appendLine("Tryb:        ${o(flightMode)}")
-            appendLine("W locie:     ${o(isFlying)}   silniki: ${o(motorsOn)}")
-            appendLine("Pręd. poz.:  ${d(horizontalSpeed, "%.1f m/s")}")
-            appendLine("Pręd. pion.: ${d(velZ?.let { -it }, "%+.1f m/s")}")
-            appendLine("Kurs (yaw):  ${d(yaw, "%.0f°")}")
-            append("Czas lotu:   ${flightTimeSec?.let { "%d:%02d".format(it / 60, it % 60) } ?: "—"}")
+            appendLine(
+                tr("Battery:     ", "Bateria:     ") + (batteryPercent?.let { "$it %" } ?: "—") +
+                    tr("   remote: ", "   pilot: ") + (rcBatteryPercent?.let { "$it %" } ?: "—")
+            )
+            appendLine(tr("Mode:        ", "Tryb:        ") + o(flightMode))
+            appendLine(tr("Flying:      ", "W locie:     ") + o(isFlying) + tr("   motors: ", "   silniki: ") + o(motorsOn))
+            appendLine(tr("Hor. speed:  ", "Pręd. poz.:  ") + d(horizontalSpeed, "%.1f m/s"))
+            appendLine(tr("Vert. speed: ", "Pręd. pion.: ") + d(velZ?.let { -it }, "%+.1f m/s"))
+            appendLine(tr("Heading:     ", "Kurs (yaw):  ") + d(yaw, "%.0f°"))
+            append(tr("Flight time: ", "Czas lotu:   ") + (flightTimeSec?.let { "%d:%02d".format(it / 60, it % 60) } ?: "—"))
         }
     }
 

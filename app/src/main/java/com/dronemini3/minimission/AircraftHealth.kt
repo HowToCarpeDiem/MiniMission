@@ -33,9 +33,10 @@ object AircraftHealth {
 
     private val flySafeListener = object : FlySafeNotificationListener {
         override fun onTipNotificationUpdate(info: FlySafeTipInformation) = note("GEO info", info.description, info.flyZoneInformation)
-        override fun onWarningNotificationUpdate(info: FlySafeWarningInformation) = note("GEO ostrzeżenie", info.description, info.flyZoneInformation)
+        override fun onWarningNotificationUpdate(info: FlySafeWarningInformation) =
+            note(tr("GEO warning", "GEO ostrzeżenie"), info.description, info.flyZoneInformation)
         override fun onSeriousWarningNotificationUpdate(info: FlySafeSeriousWarningInformation) =
-            note("GEO BLOKADA", info.description, info.flyZoneInformation)
+            note(tr("GEO LOCK", "GEO BLOKADA"), info.description, info.flyZoneInformation)
         override fun onReturnToHomeNotificationUpdate(info: FlySafeReturnToHomeInformation) = Unit
         override fun onSurroundingFlyZonesUpdate(zones: List<FlyZoneInformation>) {
             Log.i(TAG, "Fly zones around: " + zones.joinToString { "${it.name} (${it.category}, ${it.flyZoneType})" })

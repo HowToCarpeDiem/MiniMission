@@ -41,13 +41,12 @@
             <Button android:id="@+id/btnAreaMode" style="@style/PlannerSideButton" android:text="@string/planner_mode_area" />
             <Button android:id="@+id/btnFly" style="@style/PlannerSideButton" android:text="@string/flight_start" android:backgroundTint="#1565C0" />
             <Button android:id="@+id/btnSatellite" style="@style/PlannerSideButton" android:text="@string/planner_satellite" />
+            <Button android:id="@+id/btn3d" style="@style/PlannerSideButton" android:text="@string/planner_3d" />
+            <Button android:id="@+id/btnCamera" style="@style/PlannerSideButton" android:text="@string/planner_camera" />
             <Button android:id="@+id/btnMyLocation" style="@style/PlannerSideButton" android:text="@string/planner_my_location" />
             <Button android:id="@+id/btnDrone" style="@style/PlannerSideButton" android:text="@string/planner_drone" />
             <Button android:id="@+id/btnFit" style="@style/PlannerSideButton" android:text="@string/planner_fit" />
-            <Button android:id="@+id/btnSettings" style="@style/PlannerSideButton" android:text="@string/planner_settings" />
-            <Button android:id="@+id/btnSave" style="@style/PlannerSideButton" android:text="@string/planner_save" />
-            <Button android:id="@+id/btnLoad" style="@style/PlannerSideButton" android:text="@string/planner_load" />
-            <Button android:id="@+id/btnClear" style="@style/PlannerSideButton" android:text="@string/planner_clear" />
+            <Button android:id="@+id/btnMenu" style="@style/PlannerSideButton" android:text="@string/planner_menu" />
         </LinearLayout>
     </ScrollView>
 
@@ -83,10 +82,8 @@
 
             <Button android:id="@+id/btnAltDown" style="@style/PlannerSmallButton" android:text="@string/planner_alt_down" />
             <Button android:id="@+id/btnAltUp" style="@style/PlannerSmallButton" android:text="@string/planner_alt_up" />
-            <Button android:id="@+id/btnSpeedDown" style="@style/PlannerSmallButton" android:text="@string/planner_speed_down" />
-            <Button android:id="@+id/btnSpeedUp" style="@style/PlannerSmallButton" android:text="@string/planner_speed_up" />
-            <Button android:id="@+id/btnGimbalDown" style="@style/PlannerSmallButton" android:text="@string/planner_gimbal_down" />
-            <Button android:id="@+id/btnGimbalUp" style="@style/PlannerSmallButton" android:text="@string/planner_gimbal_up" />
+            <Button android:id="@+id/btnEdit" style="@style/PlannerSmallButton" android:text="@string/planner_edit" />
+            <Button android:id="@+id/btnCopyUp" style="@style/PlannerSmallButton" android:text="@string/planner_copy_up" />
             <Button android:id="@+id/btnPhotos" style="@style/PlannerSmallButton" android:text="@string/planner_photos" />
             <Button android:id="@+id/btnMove" style="@style/PlannerSmallButton" android:text="@string/planner_move" />
             <Button android:id="@+id/btnDelete" style="@style/PlannerSmallButton" android:text="@string/planner_delete" />
@@ -105,7 +102,45 @@
             <Button android:id="@+id/btnAreaGenerate" style="@style/PlannerSmallButton" android:text="@string/planner_area_generate" />
             <Button android:id="@+id/btnAreaClear" style="@style/PlannerSmallButton" android:text="@string/planner_area_clear" />
         </LinearLayout>
+
     </LinearLayout>
+
+    <!-- Podglad z kamery drona (pod podsumowaniem; stukniecie powieksza / zmniejsza) -->
+    <FrameLayout
+        android:id="@+id/cameraFrame"
+        android:layout_width="256dp"
+        android:layout_height="144dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="6dp"
+        android:layout_marginTop="76dp"
+        android:background="#000000"
+        android:visibility="gone">
+
+        <SurfaceView
+            android:id="@+id/cameraView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tvCameraNoSignal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/planner_camera_no_signal"
+            android:textColor="#B0FFFFFF"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="2dp"
+            android:background="@drawable/panel_bg"
+            android:paddingHorizontal="4dp"
+            android:text="@string/planner_camera_hint"
+            android:textColor="#FFFFFF"
+            android:textSize="9sp" />
+    </FrameLayout>
 
     <!-- Panel lotu: widoczny w trakcie misji, zastepuje edycje -->
     <LinearLayout
@@ -158,6 +193,16 @@
             android:text="@string/flight_rth"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnFlightClose"
+            style="@style/PlannerSmallButton"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/planner_close"
+            android:text="✕"
+            android:textSize="18sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

@@ -10,6 +10,10 @@ package com.dronemini3.minimission.mission
  *   null = bez zdjec wg odleglosci.
  * @param photoIntervalSec jw., ale co tyle sekund; null = bez zdjec wg czasu.
  * @param photoAtWaypoint po dolocie do punktu: zawis i jedno zdjecie.
+ * @param poi punkt obserwacji: na odcinku DO tego punktu dron kieruje sie przodem (kamera) na POI
+ *   zamiast wzdluz trasy; null = kurs wzdluz odcinka.
+ * @param heading staly kurs drona (przod = kamera) na odcinku DO tego punktu [stopnie, 0 = polnoc,
+ *   90 = wschod]; null = wzdluz odcinka. [poi] ma pierwszenstwo.
  */
 data class Waypoint(
     val lat: Double,
@@ -20,6 +24,8 @@ data class Waypoint(
     val photoIntervalM: Double? = null,
     val photoIntervalSec: Double? = null,
     val photoAtWaypoint: Boolean = false,
+    val poi: GeoPoint? = null,
+    val heading: Double? = null,
 )
 
 /** Co dron robi po osiagnieciu ostatniego punktu. */
@@ -31,6 +37,11 @@ data class Mission(
     val finishAction: FinishAction = FinishAction.RETURN_HOME,
     /** Obszar i parametry, z ktorych wygenerowano trase fotograficzna (do ponownej edycji). */
     val survey: SurveyPlan? = null,
+    /**
+     * Wysokosc przelotu od miejsca startu do punktu 1 [m]: dron wznosi sie na nia pionowo, leci na niej
+     * i dopiero nad punktem 1 schodzi/wznosi sie do jego wysokosci. null = wysokosc punktu 1.
+     */
+    val transitAltitude: Double? = null,
 )
 
 /**
@@ -71,14 +82,24 @@ fun Mission.stats(): MissionStats {
     var distance = 0.0
     var duration = 0.0
     var photos = 0
+    // Kolejne odcinki z tym samym interwalem = jeden ciagly przelot - liczone razem.
+    var runLength = 0.0
+    var runInterval: Double? = null
+    fun closeRun() {
+        runInterval?.let { photos += (runLength / it).toInt() + 1 }
+        runInterval = null
+        runLength = 0.0
+    }
     waypoints.zipWithNext { a, b ->
         val d = GeoMath.distance3d(a.lat, a.lng, a.altitude, b.lat, b.lng, b.altitude)
         distance += d
         duration += d / b.speed
-        b.photoIntervalM?.let { photos += (d / it).toInt() + 1 }
+        if (b.photoIntervalM != runInterval) closeRun()
+        b.photoIntervalM?.let { runInterval = it; runLength += d }
         b.photoIntervalSec?.let { photos += (d / b.speed / it).toInt() + 1 }
         if (b.photoAtWaypoint) photos += 1
     }
+    closeRun()
     return MissionStats(
         waypointCount = waypoints.size,
         distance = distance,

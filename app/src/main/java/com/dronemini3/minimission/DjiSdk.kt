@@ -18,6 +18,7 @@ import dji.v5.manager.interfaces.SDKManagerCallback
 object DjiSdk {
 
     private const val TAG = "DroneApplication"
+    private const val REGISTER_RETRY_MS = 10_000L
 
     fun init(context: Context) {
         SDKManager.getInstance().init(context, object : SDKManagerCallback {
@@ -36,11 +37,16 @@ object DjiSdk {
                 watchLinks()
                 MissionRunner.init(context.applicationContext)
                 AircraftHealth.init()
+                FlightRecorder.init(context.applicationContext)
             }
 
             override fun onRegisterFailure(error: IDJIError) {
                 Log.e(TAG, "DJI SDK registration failed: $error")
                 ConnectionState.registered.postValue(false)
+                // Np. brak internetu przy pierwszym uruchomieniu (telefon uspiony, Wi-Fi jeszcze nie wstalo) -
+                // ponawiamy, zeby nie trzeba bylo restartowac aplikacji.
+                android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed({ SDKManager.getInstance().registerApp() }, REGISTER_RETRY_MS)
             }
 
             // Przychodzi juz przy samym pilocie - faktyczny stan pilota/drona w watchLinks().

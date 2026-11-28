@@ -5,9 +5,22 @@ import com.dronemini3.minimission.mission.StickAxes
 import com.dronemini3.minimission.mission.Waypoint
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class PreflightTest {
+
+    // Asercje tekstow ponizej sa po polsku; test jezyka angielskiego - osobno.
+    @Before fun polish() { Lang.forcePolish = true }
+    @After fun reset() { Lang.forcePolish = null }
+
+    @Test
+    fun `messages are english when the app language is not polish`() {
+        Lang.forcePolish = false
+        assertTrue(TakeoffFailure.describe("SHOULD_CHECK_BLADE_INSTALL")!!.contains("propellers"))
+        assertTrue(check(t = goodTelemetry.copy(satellites = 3)).errors.any { it.contains("satellites") })
+    }
 
     private val goodTelemetry = Telemetry(
         lat = 52.0, lng = 21.0, altitude = 0.0, homeLat = 52.0, homeLng = 21.0,

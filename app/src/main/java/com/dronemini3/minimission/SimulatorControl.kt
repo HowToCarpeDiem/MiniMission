@@ -23,13 +23,31 @@ object SimulatorControl {
     private const val DEFAULT_LNG = 21.0122
     private const val SATELLITES = 12
 
-    val status = MutableLiveData("Symulator: wyłączony")
+    private fun off() = tr("Simulator: off", "Symulator: wyłączony")
+
+    val status = MutableLiveData(off())
+
+    /** Symulator wlaczony przez aplikacje (do odswiezenia napisu po zmianie jezyka). */
+    @Volatile
+    private var on = false
+
+    /**
+     * Napis wg rzeczywistego stanu drona (symulator dziala w dronie takze po restarcie aplikacji)
+     * i w biezacym jezyku. Wolane przy otwarciu ekranu glownego.
+     */
+    fun relabel() {
+        on = runCatching { isEnabled() }.getOrDefault(on)
+        status.postValue(if (on) tr("Simulator: ON", "Symulator: WŁĄCZONY") else off())
+    }
 
     private val stateListener = SimulatorStatusListener { s ->
         status.postValue(
             String.format(
                 Locale.US,
-                "Symulator: WŁĄCZONY\nsilniki=%s lot=%s\npoz. x=%.1f y=%.1f z=%.1f\nyaw=%.0f°",
+                tr(
+                    "Simulator: ON\nmotors=%s flying=%s\npos. x=%.1f y=%.1f z=%.1f\nyaw=%.0f°",
+                    "Symulator: WŁĄCZONY\nsilniki=%s lot=%s\npoz. x=%.1f y=%.1f z=%.1f\nyaw=%.0f°",
+                ),
                 s.areMotorsOn(), s.isFlying, s.positionX, s.positionY, s.positionZ, s.yaw
             )
         )
@@ -37,27 +55,32 @@ object SimulatorControl {
 
     fun isEnabled(): Boolean = SimulatorManager.getInstance().isSimulatorEnabled
 
-    /** Start symulacji w [at] (np. wybranym na mapie), a bez tego - w pozycji drona albo domyslnej. */
-    fun start(at: Pair<Double, Double>? = null) {
+    /**
+     * Start symulacji w [at] (np. wybranym na mapie), a bez tego - w pozycji drona,
+     * potem w [fallback] (pozycja telefonu), a na koncu w domyslnej.
+     */
+    fun start(at: Pair<Double, Double>? = null, fallback: Pair<Double, Double>? = null) {
         val t = TelemetryMonitor.live.value
         val (lat, lng) = when {
             at != null -> at
             t?.lat != null && t.lng != null && Telemetry.isValidCoord(t.lat, t.lng) -> t.lat to t.lng
+            fallback != null -> fallback
             else -> DEFAULT_LAT to DEFAULT_LNG
         }
         val settings = InitializationSettings.createInstance(LocationCoordinate2D(lat, lng), SATELLITES)
-        status.postValue("Symulator: uruchamianie…")
+        status.postValue(tr("Simulator: starting…", "Symulator: uruchamianie…"))
         SimulatorManager.getInstance().addSimulatorStateListener(stateListener)
         SimulatorManager.getInstance().enableSimulator(settings, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
                 Log.i(TAG, "Simulator enabled at $lat,$lng")
-                status.postValue(String.format(Locale.US, "Symulator: WŁĄCZONY (%.5f, %.5f)", lat, lng))
+                on = true
+                status.postValue(String.format(Locale.US, tr("Simulator: ON (%.5f, %.5f)", "Symulator: WŁĄCZONY (%.5f, %.5f)"), lat, lng))
             }
 
             override fun onFailure(error: IDJIError) {
                 Log.e(TAG, "Simulator enable failed: $error")
                 SimulatorManager.getInstance().removeSimulatorStateListener(stateListener)
-                status.postValue("Symulator: BŁĄD\n${error.errorCode()}: ${error.description()}")
+                status.postValue(tr("Simulator: ERROR", "Symulator: BŁĄD") + "\n${error.errorCode()}: ${error.description()}")
             }
         })
     }
@@ -66,13 +89,14 @@ object SimulatorControl {
         SimulatorManager.getInstance().disableSimulator(object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
                 Log.i(TAG, "Simulator disabled")
+                on = false
                 SimulatorManager.getInstance().removeSimulatorStateListener(stateListener)
-                status.postValue("Symulator: wyłączony")
+                status.postValue(off())
             }
 
             override fun onFailure(error: IDJIError) {
                 Log.e(TAG, "Simulator disable failed: $error")
-                status.postValue("Symulator: błąd wyłączania\n${error.errorCode()}: ${error.description()}")
+                status.postValue(tr("Simulator: stop failed", "Symulator: błąd wyłączania") + "\n${error.errorCode()}: ${error.description()}")
             }
         })
     }

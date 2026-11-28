@@ -78,10 +78,12 @@ class MissionController(
         /** Zdjecie w pasie tylko gdy kurs drona zgadza sie z kierunkiem pasa - inaczej obrot rozmazuje kadr
          *  (realny lot 2026-10-17: zdjecia na zawrocie, kurs 79 zamiast 157, ostrosc 17 % mediany). */
         val photoYawToleranceDeg: Double = 10.0,
+        /** Wysokosc przelotu do punktu 1 ([Mission.transitAltitude]); null = wysokosc punktu 1. */
+        val transitAltitude: Double? = null,
     )
 
     init {
-        require(waypoints.isNotEmpty()) { "Misja bez punktow" }
+        require(waypoints.isNotEmpty()) { "Mission without points" }
     }
 
     var phase = MissionPhase.CLIMB
@@ -118,13 +120,15 @@ class MissionController(
 
         val command: VelocityCommand = when (phase) {
             MissionPhase.CLIMB -> {
-                if (s.altitude >= waypoints[0].altitude - config.altitudeTolerance) {
-                    transitAltitude = max(s.altitude, waypoints[0].altitude)
+                // Pionowo w gore na wysokosc przelotu (nie nizej niz punkt 1), dopiero potem w poziomie.
+                val climbTo = max(waypoints[0].altitude, config.transitAltitude ?: 0.0)
+                if (s.altitude >= climbTo - config.altitudeTolerance) {
+                    transitAltitude = max(s.altitude, climbTo)
                     phase = MissionPhase.TRANSIT
                     setGimbal(waypoints[0], actions)
                     hover(s)
                 } else {
-                    VelocityCommand(0.0, 0.0, vertical(waypoints[0].altitude - s.altitude), s.yaw)
+                    VelocityCommand(0.0, 0.0, vertical(climbTo - s.altitude), s.yaw)
                 }
             }
 
@@ -179,8 +183,9 @@ class MissionController(
 
     private fun onArrived(s: AircraftState, actions: MutableList<MissionAction>) {
         val wp = waypoints[targetIndex]
-        // Domkniecie odcinka: zdjecie na koncu, jesli od ostatniego minelo >= pol interwalu.
-        if (phase == MissionPhase.LEG) {
+        // Domkniecie odcinka: zdjecie na koncu, jesli od ostatniego minelo >= pol interwalu -
+        // ale tylko na koncu ciagu zdjec (wiele odcinkow z tym samym interwalem).
+        if (phase == MissionPhase.LEG && !continuesPhotoRun(targetIndex)) {
             val endPhoto = wp.photoIntervalM?.let { distanceSincePhoto >= it / 2 } ?: false
             if (endPhoto && s.timeSec - lastPhotoTime >= config.minPhotoIntervalSec) actions += takePhoto(s)
         }
@@ -203,9 +208,18 @@ class MissionController(
         phase = MissionPhase.LEG
         val next = waypoints[targetIndex]
         setGimbal(next, actions)
-        distanceSincePhoto = 0.0
-        // Zdjecie na starcie odcinka - zrobi je legPhotos(), gdy dron skonczy obrot w kierunku pasa.
-        photoPending = next.photoIntervalM != null || next.photoIntervalSec != null
+        // Ciag dalszy przelotu fotograficznego (kolejny odcinek): licznik odleglosci leci dalej,
+        // zdjecia rowno co interwal. Nowy ciag: zdjecie na starcie (gdy dron skonczy obrot - legPhotos()).
+        if (!continuesPhotoRun(targetIndex - 1)) {
+            distanceSincePhoto = 0.0
+            photoPending = next.photoIntervalM != null || next.photoIntervalSec != null
+        }
+    }
+
+    /** Czy odcinek do punktu [i+1] kontynuuje zdjecia odcinka do [i] (ten sam interwal odleglosci). */
+    private fun continuesPhotoRun(i: Int): Boolean {
+        val cur = waypoints.getOrNull(i)?.photoIntervalM ?: return false
+        return i > 0 && waypoints.getOrNull(i + 1)?.photoIntervalM == cur
     }
 
     private fun takePhoto(s: AircraftState): MissionAction {
@@ -241,10 +255,17 @@ class MissionController(
     /** Na odcinku: kurs wzdluz odcinka (stabilne zdjecia); na dolocie: w strone punktu. */
     private fun legYaw(s: AircraftState): Double {
         val to = waypoints[targetIndex]
+        // Punkt obserwacji: przodem (kamera) na POI, liczone z biezacej pozycji.
+        to.poi?.let { return normalizeYaw(GeoMath.bearing(s.lat, s.lng, it.lat, it.lng)) }
+        // Staly kurs ustawiony w punkcie.
+        to.heading?.let { return normalizeYaw(it) }
         val from = if (phase == MissionPhase.LEG) waypoints[targetIndex - 1] else null
-        val b = if (from != null) GeoMath.bearing(from.lat, from.lng, to.lat, to.lng)
-        else GeoMath.bearing(s.lat, s.lng, to.lat, to.lng)
-        return normalizeYaw(b)
+        val fromLat = from?.lat ?: s.lat
+        val fromLng = from?.lng ?: s.lng
+        // Odcinek pionowy (punkt nad punktem) albo dron juz nad punktem - kierunek nieokreslony
+        // (bearing skakalby, a dla zerowego wektora wypada polnoc): trzymamy obecny kurs.
+        if (GeoMath.distance(fromLat, fromLng, to.lat, to.lng) < Headings.VERTICAL_LEG_M) return normalizeYaw(s.yaw)
+        return normalizeYaw(GeoMath.bearing(fromLat, fromLng, to.lat, to.lng))
     }
 
     companion object {

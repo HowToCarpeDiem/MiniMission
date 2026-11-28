@@ -1,0 +1,157 @@
+<resources>
+    <!-- app_name tylko w values/ (nazwa wlasna) -->
+    <string name="status_sdk_unknown">SDK: inicjalizacja…</string>
+    <string name="status_sdk_registered">SDK: zarejestrowane ✓</string>
+    <string name="status_sdk_failed">SDK: rejestracja nieudana ✗</string>
+    <string name="status_rc_connected">Pilot: połączony ✓</string>
+    <string name="status_rc_disconnected">Pilot: brak połączenia</string>
+    <string name="status_aircraft_connected">Dron: połączony ✓ (%1$s)</string>
+    <string name="status_aircraft_disconnected">Dron: brak połączenia</string>
+    <string name="sim_header">Symulator DJI</string>
+    <string name="sim_warning">Dron na ziemi, śmigła zdjęte. Silniki nie powinny się kręcić w symulacji.</string>
+    <string name="sim_start">Start symulatora</string>
+    <string name="sim_stop">Stop symulatora</string>
+    <string name="sim_here_confirm">Uruchomić symulator w tym miejscu?
+Dron musi stać na ziemi.</string>
+    <string name="sim_already_on">Symulator już działa – najpierw go zatrzymaj (ekran diagnostyczny).</string>
+    <string name="sim_hint">W planerze przytrzymaj palec na mapie, aby uruchomić symulator w tym miejscu.</string>
+    <string name="sim_needs_drone">Najpierw połącz drona</string>
+    <string name="axis_test">Test osi (symulator)</string>
+    <string name="axis_none">Osie: brak testu – misje zablokowane</string>
+    <string name="health_ok">Ostrzeżenia DJI: brak</string>
+    <string name="axis_ok">Osie: %1$s</string>
+    <string name="flight_stop">STOP – zawiśnij</string>
+    <string name="flight_rth">Powrót (RTH)</string>
+    <string name="flight_start">▶ Lot</string>
+    <string name="flight_preflight_title">Kontrola przed lotem</string>
+    <string name="flight_stopped_background">Aplikacja zniknęła z ekranu – misja zatrzymana, dron wisi. Steruj pilotem.</string>
+    <string name="flight_confirm_landing">Potwierdź lądowanie</string>
+    <string name="flight_cancel_landing">Anuluj lądowanie</string>
+    <string name="flight_cancel_rth">Anuluj powrót</string>
+    <string name="flight_landing_needed">Dron wisi tuż nad ziemią i czeka na potwierdzenie lądowania (ochrona lądowania DJI). Naciśnij „Potwierdź lądowanie” albo przytrzymaj drążek gazu w dół.</string>
+    <string name="flight_returning">Powrót do startu: %1$d m · wys. %2$d m</string>
+    <string name="flight_landing">Lądowanie… wys. %1$d m</string>
+    <string name="flight_landed">Dron na ziemi ✓</string>
+    <string name="flight_land_here">Ląduj tutaj</string>
+    <string name="flight_hovering">Dron w powietrzu · wys. %1$d m · %2$d m od startu. Steruj pilotem albo użyj przycisków.</string>
+    <string name="flight_go">START MISJI</string>
+    <string name="flight_safety">Podczas lotu: czerwony STOP w aplikacji zatrzymuje misję (dron zawisa, sterujesz pilotem). Przytrzymanie przycisku RTH na pilocie zawsze przerywa misję i sprowadza drona do startu.</string>
+    <string name="axis_test_confirm">Test osi: dron wystartuje w symulatorze, poleci 3 s w przód i 3 s w bok, potem zawiśnie. Śmigła zdjęte, symulator włączony?</string>
+    <string name="open_media">Zdjęcia z drona →</string>
+    <string name="media_title">Zdjęcia z karty drona</string>
+    <string name="media_loading">Wczytywanie listy zdjęć z karty…</string>
+    <string name="media_only_on_ground">Pobieranie zdjęć jest możliwe tylko, gdy dron stoi na ziemi i nie trwa misja.</string>
+    <string name="media_empty">Na karcie nie ma zdjęć.</string>
+    <string name="media_summary">Zdjęć na karcie: %1$d, lotów: %2$d. Pliki trafią do galerii: Pictures/MiniMission/&lt;data_godzina&gt;. Już pobrane są pomijane.</string>
+    <string name="media_download">Pobierz</string>
+    <string name="media_cancel">Przerwij</string>
+    <string name="media_cancelled">Przerwano</string>
+    <string name="media_finished">Gotowe – folder Pictures/MiniMission/%1$s</string>
+    <string name="media_result">%1$s. Pobrane: %2$d, pominięte (już były): %3$d, błędy: %4$d</string>
+    <string name="media_error">Błąd (%1$s): %2$s</string>
+    <string name="open_planner">Planer trasy →</string>
+
+    <string name="planner_mode_points">+ Punkty</string>
+    <string name="planner_mode_area">▭ Obszar</string>
+    <string name="planner_3d">3D</string>
+    <string name="planner_2d">2D</string>
+    <string name="planner_camera">Kamera</string>
+    <string name="planner_camera_hint">stuknij: powiększ</string>
+    <string name="planner_camera_no_signal">Brak obrazu – dron niepołączony</string>
+    <string name="planner_menu">☰ Menu</string>
+    <string name="planner_close">Zamknij</string>
+    <string name="menu_new">Nowa misja</string>
+    <string name="menu_settings">Ustawienia misji i aparatu</string>
+    <string name="menu_survey_params">Parametry zdjęć obszaru (pokrycie, kąt kamery)</string>
+    <string name="menu_export_kml">Eksportuj trasę do KML (Google Earth)</string>
+    <string name="menu_export_csv">Eksportuj trasę do Litchi CSV</string>
+    <string name="menu_tracks">Ślady lotów (GPX)</string>
+    <string name="language_switch">🇵🇱 Język: polski</string>
+    <string name="export_done">Zapisano: %1$s</string>
+    <string name="export_error">Nie udało się zapisać: %1\$s</string>
+    <string name="tracks_title">Ślady lotów – wybierz, aby zapisać plik</string>
+    <string name="tracks_empty">Brak zapisanych śladów – ślad zapisuje się sam po każdym locie</string>
+    <string name="planner_move_hint">Stuknij mapę w nowym miejscu punktu</string>
+    <string name="planner_satellite">Satelita</string>
+    <string name="planner_map">Mapa</string>
+    <string name="planner_my_location">Moja poz.</string>
+    <string name="planner_drone">Dron</string>
+    <string name="planner_fit">Cała trasa</string>
+    <string name="planner_settings">Ustawienia</string>
+    <string name="planner_save">Zapisz</string>
+    <string name="planner_load">Wczytaj</string>
+    <string name="planner_clear">Wyczyść</string>
+    <string name="planner_alt_down">−1 m</string>
+    <string name="planner_alt_up">+1 m</string>
+    <string name="planner_photos">Zdj.</string>
+    <string name="planner_photos_title">Zdjęcia na odcinku do punktu %1$d</string>
+    <string name="planner_photos_none">Bez zdjęć na odcinku</string>
+    <string name="planner_photos_distance">Co X metrów</string>
+    <string name="planner_photos_time">Co X sekund (min. 2 s)</string>
+    <string name="planner_photos_value">Wartość X</string>
+    <string name="planner_photos_at_wp">Zdjęcie po dolocie do punktu (zawis)</string>
+    <string name="planner_edit">✎ Edytuj</string>
+    <string name="planner_copy_up">⇡ Kopia wyżej</string>
+    <string name="planner_copied">Dodano punkt %1$d nad punktem %2$d (+%3$d m) – lot pionowy</string>
+    <string name="edit_title">Punkt %1$d</string>
+    <string name="edit_altitude">Wysokość nad miejscem startu [m] (%1$d–%2$d)</string>
+    <string name="edit_speed">Prędkość do tego punktu [m/s] (%1$d–%2$d)</string>
+    <string name="edit_gimbal">Kąt kamery [°] (0 = poziomo, −90 = pionowo w dół; puste = bez zmiany)</string>
+    <string name="edit_heading_route">Kurs: wzdłuż trasy</string>
+    <string name="edit_heading_fixed">Kurs: stały</string>
+    <string name="edit_heading_value">Kurs [°] (0 = północ, 90 = wschód, 180 = południe, 270 = zachód)</string>
+    <string name="edit_heading_poi">Punkt obserwacji: kamera zawsze celuje w niego.</string>
+    <string name="edit_heading_note">Biała strzałka na mapie pokazuje, gdzie patrzy dron (przód i kamera) po dolocie do punktu.</string>
+    <string name="planner_move">Przenieś</string>
+    <string name="planner_delete">Usuń</string>
+    <string name="planner_esri_attribution">Zdjęcia: © Esri, Maxar, Earthstar Geographics</string>
+    <string name="planner_no_location">Brak pozycji telefonu (włącz lokalizację)</string>
+    <string name="planner_no_drone">Brak pozycji drona</string>
+    <string name="planner_max_waypoints">Osiągnięto limit punktów</string>
+    <string name="planner_empty">Wybierz „+ Punkty” lub „▭ Obszar” i stuknij mapę</string>
+    <string name="planner_save_title">Zapisz misję</string>
+    <string name="planner_save_hint">Nazwa misji</string>
+    <string name="planner_saved">Zapisano: %1$s</string>
+    <string name="planner_overwrite">Misja „%1$s” już istnieje. Nadpisać ją?</string>
+    <string name="planner_load_title">Wczytaj misję</string>
+    <string name="planner_no_saved">Brak zapisanych misji</string>
+    <string name="planner_load_error">Nie udało się wczytać: %1$s</string>
+    <string name="planner_clear_confirm">Usunąć obecną trasę z mapy? Zapisane misje zostają w „Wczytaj”.</string>
+    <string name="planner_settings_title">Ustawienia misji</string>
+    <string name="planner_max_alt">Maksymalna wysokość [m] (%1$d–%2$d)</string>
+    <string name="planner_default_alt">Domyślna wysokość nowych punktów [m]</string>
+    <string name="planner_lowered">Obniżono punkty do limitu %2$d m: %1$d</string>
+    <string name="planner_transit_alt">Wysokość przelotu od startu do punktu 1 [m] – dron najpierw wznosi się na nią pionowo (puste = wysokość punktu 1)</string>
+    <string name="planner_default_speed">Domyślna prędkość [m/s] (%1$d–%2$d)</string>
+    <string name="planner_apply_all">Zastosuj do wszystkich punktów</string>
+    <string name="planner_finish">Po ostatnim punkcie:</string>
+    <string name="finish_return_home">Powrót do startu (RTH)</string>
+    <string name="finish_hover">Zawiśnij</string>
+    <string name="finish_land">Ląduj</string>
+    <string name="camera_section">— Aparat podczas misji —</string>
+    <string name="camera_max_speed">Maks. prędkość przy zdjęciach [m/s] (Mini 3: zalecane ok. %1$d – mniej rozmycia i zniekształceń)</string>
+    <string name="camera_wb">Balans bieli (stały = równe kolory na ortofotomapie):</string>
+    <string name="camera_wb_auto">Auto</string>
+    <string name="camera_wb_sunny">Słonecznie</string>
+    <string name="camera_wb_cloudy">Pochmurno</string>
+    <string name="camera_lock_exposure">Zablokuj ekspozycję od pierwszego zdjęcia (równa jasność zdjęć)</string>
+    <string name="planner_altitude_note">Uwaga: wysokość liczona jest od miejsca startu. Nie uwzględnia wzniesień terenu, drzew ani budynków na trasie.</string>
+    <string name="planner_area_undo">Cofnij</string>
+    <string name="planner_area_params">Parametry</string>
+    <string name="planner_area_generate">Generuj</string>
+    <string name="planner_area_clear">Usuń obszar</string>
+    <string name="planner_area_hint">Stukaj mapę, aby wyznaczyć narożniki obszaru</string>
+    <string name="planner_area_title">Parametry zdjęć obszaru</string>
+    <string name="planner_area_altitude">Wysokość lotu [m]</string>
+    <string name="planner_area_speed">Prędkość [m/s] (może zostać obniżona)</string>
+    <string name="planner_area_pitch">Nachylenie kamery [°] (−90 = pionowo, do −30)</string>
+    <string name="planner_area_front" formatted="false">Pokrycie wzdłuż linii [%] (50–90)</string>
+    <string name="planner_area_side" formatted="false">Pokrycie między liniami [%] (50–90)</string>
+    <string name="planner_area_direction">Kierunek linii [°] (0 = północ)</string>
+    <string name="planner_area_auto_dir">Kierunek wzdłuż najdłuższego boku</string>
+    <string name="planner_area_cross">Podwójna siatka (model 3D, 2× dłuższy lot)</string>
+    <string name="planner_area_tips" formatted="false">Ortofotomapa: −90°, pokrycie 75/65 %. Model 3D: −60…−70°, pokrycie 80/70 %, podwójna siatka.</string>
+    <string name="planner_area_replace">Zastąpić obecną trasę trasą fotograficzną obszaru?</string>
+    <string name="planner_area_result_title">Trasa wygenerowana</string>
+    <string name="planner_area_speed_limited">Prędkość obniżona do %1$.1f m/s, żeby aparat zdążył robić zdjęcia co %2$.0f s.</string>
+</resources>

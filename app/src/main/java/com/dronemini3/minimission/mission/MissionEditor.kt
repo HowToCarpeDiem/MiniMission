@@ -62,6 +62,32 @@ class MissionEditor(initial: Mission = Mission()) {
     fun changeSelectedGimbal(delta: Double) =
         updateSelected { it.copy(gimbalPitch = MissionLimits.clampGimbalPitch((it.gimbalPitch ?: 0.0) + delta)) }
 
+    /**
+     * Dokladne wartosci zaznaczonego punktu (dialog edycji). [gimbalPitch] null = bez zmiany kamery,
+     * [heading] null = kurs wzdluz trasy.
+     */
+    fun setSelectedValues(altitude: Double, speed: Double, gimbalPitch: Double?, heading: Double?) = updateSelected {
+        it.copy(
+            altitude = clampAltitude(altitude),
+            speed = MissionLimits.clampSpeed(speed),
+            gimbalPitch = gimbalPitch?.let(MissionLimits::clampGimbalPitch),
+            heading = heading?.let(Headings::norm),
+        )
+    }
+
+    /**
+     * Kopia zaznaczonego punktu tuz za nim, [altitudeDelta] wyzej - lot pionowy (np. wznoszenie
+     * nad jednym miejscem ze zdjeciami na kilku wysokosciach). Zaznacza kopie. false = limit punktow.
+     */
+    fun duplicateSelected(altitudeDelta: Double): Boolean {
+        val i = selected ?: return false
+        if (waypoints.size >= MissionLimits.MAX_WAYPOINTS) return false
+        val copy = waypoints[i].let { it.copy(altitude = clampAltitude(it.altitude + altitudeDelta)) }
+        setWaypoints(waypoints.take(i + 1) + copy + waypoints.drop(i + 1))
+        selected = i + 1
+        return true
+    }
+
     /** Ustawia wysokosc/predkosc wszystkich punktow na obecne wartosci domyslne. */
     fun applyDefaultsToAll() =
         setWaypoints(waypoints.map { it.copy(altitude = defaultAltitude, speed = defaultSpeed) })
@@ -72,6 +98,11 @@ class MissionEditor(initial: Mission = Mission()) {
         selected = null
     }
 
+    /** Wysokosc przelotu do punktu 1; null = jak punkt 1. Przycinana do limitu. */
+    fun setTransitAltitude(v: Double?) {
+        mission = mission.copy(transitAltitude = v?.let(::clampAltitude))
+    }
+
     fun setFinishAction(action: FinishAction) {
         mission = mission.copy(finishAction = action)
     }
@@ -80,8 +111,9 @@ class MissionEditor(initial: Mission = Mission()) {
         mission = mission.copy(name = name.trim())
     }
 
+    /** Nowa, pusta misja (bez nazwy - zapis nie nadpisze poprzedniej). Akcja na koniec zostaje. */
     fun clear() {
-        mission = mission.copy(waypoints = emptyList(), survey = null)
+        mission = mission.copy(name = "", waypoints = emptyList(), survey = null)
         selected = null
     }
 
@@ -110,6 +142,7 @@ class MissionEditor(initial: Mission = Mission()) {
     }
 
     private fun clampWaypointsToMax(): Int {
+        mission.transitAltitude?.let { if (it > maxAltitude) mission = mission.copy(transitAltitude = maxAltitude) }
         val count = waypoints.count { it.altitude > maxAltitude }
         if (count > 0) setWaypoints(waypoints.map { it.copy(altitude = clampAltitude(it.altitude)) })
         return count

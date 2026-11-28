@@ -18,6 +18,7 @@ class DroneApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        LanguageSwitch.init()
         DjiSdk.init(this)
     }
 }

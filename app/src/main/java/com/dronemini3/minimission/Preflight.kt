@@ -30,50 +30,56 @@ data class HealthItem(val level: Int, val title: String, val description: String
 }
 
 /**
- * Opis po polsku powodu odmowy startu z KeyTakeoffFailureError / KeyMotorStartFailureError
+ * Opis (angielski, polski) powodu odmowy startu z KeyTakeoffFailureError / KeyMotorStartFailureError
  * (enum FCMotorStartFailureError). Nieznane kody zwracane sa doslownie.
  */
 object TakeoffFailure {
-    private val pl = mapOf(
-        "SHOULD_CHECK_BLADE_INSTALL" to "dron wymaga potwierdzenia, że śmigła są założone",
-        "MISSING_PROPELLER" to "brak śmigła",
-        "COMPASS_ERROR" to "błąd kompasu – skalibruj kompas w DJI Fly",
-        "COMPASS_ABNORMAL" to "nieprawidłowe odczyty kompasu – odsuń drona od metalu i skalibruj kompas",
-        "COMPASS_LARGE_NOISE" to "zakłócenia kompasu – odsuń drona od metalu/zbrojenia",
-        "IMU_NEED_CALIBRATION" to "IMU wymaga kalibracji (DJI Fly)",
-        "IMU_WARMING_UP" to "IMU się nagrzewa – odczekaj chwilę",
-        "TEMPERATURE_TOO_LOW" to "bateria za zimna – rozgrzej ją",
-        "BATTERY_NOT_READY" to "bateria nie jest gotowa",
-        "LOW_VOLTAGE" to "za niskie napięcie baterii",
-        "SERIOU_LOW_POWER" to "krytycznie niski poziom baterii",
-        "SIMULATOR_MODE" to "dron jest w trybie symulatora",
-        "SIMULATOR_STARTED" to "symulator jest włączony",
-        "IN_NO_FLY_ZONE" to "strefa zakazu lotów",
-        "FLYSAFE_DATABASE_FAIL" to "nieaktualna baza stref GEO w aplikacji",
-        "MOTOR_FAIL_RC_BATTERY_LOW" to "za niska bateria pilota",
-        "RC_THROTTLE_IS_NOT_IN_MIDDLE" to "drążek gazu nie jest w środku – puść drążki",
-        "ATTITUDE_ABNORMAL" to "dron nie stoi poziomo",
-        "ATTI_ANGLE_OVER" to "dron stoi zbyt pochyło",
-        "ARM_NOT_PRESENT" to "ramiona drona nie są rozłożone",
-        "NOVICE_PROTECTED" to "tryb dla początkujących blokuje start",
-        "COUNTRY_LIMIT" to "ograniczenie dla kraju/regionu",
-        "DONT_REALNAME" to "wymagana rejestracja/weryfikacja w DJI",
-        "LOCK_BY_APP" to "silniki zablokowane przez aplikację",
-        "USB_CONNECTED" to "dron jest podłączony kablem USB",
-        "GPS_SIGN_INVALID" to "nieprawidłowy sygnał GPS",
-        "SDCARD_EXCEPTION" to "problem z kartą SD",
+    private val texts = mapOf(
+        "SHOULD_CHECK_BLADE_INSTALL" to ("the drone needs confirmation that the propellers are attached" to "dron wymaga potwierdzenia, że śmigła są założone"),
+        "MISSING_PROPELLER" to ("a propeller is missing" to "brak śmigła"),
+        "COMPASS_ERROR" to ("compass error – calibrate the compass in DJI Fly" to "błąd kompasu – skalibruj kompas w DJI Fly"),
+        "COMPASS_ABNORMAL" to ("abnormal compass readings – move the drone away from metal and calibrate the compass" to "nieprawidłowe odczyty kompasu – odsuń drona od metalu i skalibruj kompas"),
+        "COMPASS_LARGE_NOISE" to ("compass interference – move the drone away from metal/rebar" to "zakłócenia kompasu – odsuń drona od metalu/zbrojenia"),
+        "IMU_NEED_CALIBRATION" to ("IMU needs calibration (DJI Fly)" to "IMU wymaga kalibracji (DJI Fly)"),
+        "IMU_WARMING_UP" to ("IMU is warming up – wait a moment" to "IMU się nagrzewa – odczekaj chwilę"),
+        "TEMPERATURE_TOO_LOW" to ("battery too cold – warm it up" to "bateria za zimna – rozgrzej ją"),
+        "BATTERY_NOT_READY" to ("battery not ready" to "bateria nie jest gotowa"),
+        "LOW_VOLTAGE" to ("battery voltage too low" to "za niskie napięcie baterii"),
+        "SERIOU_LOW_POWER" to ("critically low battery" to "krytycznie niski poziom baterii"),
+        "SIMULATOR_MODE" to ("the drone is in simulator mode" to "dron jest w trybie symulatora"),
+        "SIMULATOR_STARTED" to ("the simulator is on" to "symulator jest włączony"),
+        "IN_NO_FLY_ZONE" to ("no-fly zone" to "strefa zakazu lotów"),
+        "FLYSAFE_DATABASE_FAIL" to ("outdated GEO zone database in the app" to "nieaktualna baza stref GEO w aplikacji"),
+        "MOTOR_FAIL_RC_BATTERY_LOW" to ("remote controller battery too low" to "za niska bateria pilota"),
+        "RC_THROTTLE_IS_NOT_IN_MIDDLE" to ("throttle stick is not centred – release the sticks" to "drążek gazu nie jest w środku – puść drążki"),
+        "ATTITUDE_ABNORMAL" to ("the drone is not level" to "dron nie stoi poziomo"),
+        "ATTI_ANGLE_OVER" to ("the drone is tilted too much" to "dron stoi zbyt pochyło"),
+        "ARM_NOT_PRESENT" to ("the drone's arms are not unfolded" to "ramiona drona nie są rozłożone"),
+        "NOVICE_PROTECTED" to ("beginner mode blocks take-off" to "tryb dla początkujących blokuje start"),
+        "COUNTRY_LIMIT" to ("country/region restriction" to "ograniczenie dla kraju/regionu"),
+        "DONT_REALNAME" to ("DJI registration/verification required" to "wymagana rejestracja/weryfikacja w DJI"),
+        "LOCK_BY_APP" to ("motors locked by an app" to "silniki zablokowane przez aplikację"),
+        "USB_CONNECTED" to ("the drone is connected with a USB cable" to "dron jest podłączony kablem USB"),
+        "GPS_SIGN_INVALID" to ("invalid GPS signal" to "nieprawidłowy sygnał GPS"),
+        "SDCARD_EXCEPTION" to ("SD card problem" to "problem z kartą SD"),
     )
 
     fun describe(code: String?): String? =
-        code?.takeIf { it != "NONE" && it != "UNKNOWN" && it.isNotBlank() }?.let { pl[it] ?: it }
+        code?.takeIf { it != "NONE" && it != "UNKNOWN" && it.isNotBlank() }?.let { code -> texts[code]?.let { tr(it.first, it.second) } ?: code }
 }
 
 object Takeover {
     fun reason(t: Telemetry): String? = when {
-        t.goHomeState == "RETURNING_TO_HOME" -> "Dron wraca do startu (przycisk RTH lub automatyczny powrót) – misja przerwana."
-        t.goHomeState == "LANDING" -> "Dron ląduje – misja przerwana."
-        t.landingConfirmationNeeded == true -> "Dron czeka na potwierdzenie lądowania – misja przerwana."
-        t.isFlying == false -> "Dron jest na ziemi – misja przerwana."
+        t.goHomeState == "RETURNING_TO_HOME" -> tr(
+            "The drone is returning home (RTH button or automatic return) – mission interrupted.",
+            "Dron wraca do startu (przycisk RTH lub automatyczny powrót) – misja przerwana.",
+        )
+        t.goHomeState == "LANDING" -> tr("The drone is landing – mission interrupted.", "Dron ląduje – misja przerwana.")
+        t.landingConfirmationNeeded == true -> tr(
+            "The drone is waiting for landing confirmation – mission interrupted.",
+            "Dron czeka na potwierdzenie lądowania – misja przerwana.",
+        )
+        t.isFlying == false -> tr("The drone is on the ground – mission interrupted.", "Dron jest na ziemi – misja przerwana.")
         else -> null
     }
 }
@@ -109,50 +115,80 @@ object Preflight {
         val warnings = mutableListOf<String>()
         val wps = mission.waypoints
 
-        if (wps.isEmpty()) errors += "Misja nie ma punktów."
-        if (!aircraftConnected) errors += "Dron nie jest połączony."
-        if (axes == null) errors += "Brak testu osi – wykonaj go w symulatorze na ekranie diagnostycznym."
-        if (wps.any { it.altitude > maxAltitude }) errors += "Punkty powyżej limitu wysokości ${maxAltitude.toInt()} m."
+        if (wps.isEmpty()) errors += tr("The mission has no points.", "Misja nie ma punktów.")
+        if (!aircraftConnected) errors += tr("The drone is not connected.", "Dron nie jest połączony.")
+        if (axes == null) errors += tr(
+            "No axis test – run it in the simulator on the diagnostics screen.",
+            "Brak testu osi – wykonaj go w symulatorze na ekranie diagnostycznym.",
+        )
+        if (wps.any { it.altitude > maxAltitude }) errors += tr(
+            "Points above the ${maxAltitude.toInt()} m altitude limit.",
+            "Punkty powyżej limitu wysokości ${maxAltitude.toInt()} m.",
+        )
 
         val t = telemetry
         // Wiek telemetrii nie swiadczy o lacznosci: SDK zglasza tylko zmiany, a stojacy dron
         // (zwlaszcza w symulatorze) potrafi milczec dlugo. Lacznosc = [aircraftConnected] (KeyConnection).
         if (t == null) {
-            errors += "Brak aktualnej telemetrii z drona."
+            errors += tr("No current telemetry from the drone.", "Brak aktualnej telemetrii z drona.")
         } else {
             val hasFix = t.lat != null && t.lng != null && Telemetry.isValidCoord(t.lat, t.lng)
-            if (!hasFix) errors += "Brak pozycji GPS drona."
-            if ((t.satellites ?: 0) < MIN_SATELLITES) errors += "Za mało satelitów (${t.satellites ?: 0}, min. $MIN_SATELLITES)."
+            if (!hasFix) errors += tr("No drone GPS position.", "Brak pozycji GPS drona.")
+            if ((t.satellites ?: 0) < MIN_SATELLITES) errors += tr(
+                "Too few satellites (${t.satellites ?: 0}, min. $MIN_SATELLITES).",
+                "Za mało satelitów (${t.satellites ?: 0}, min. $MIN_SATELLITES).",
+            )
             val level = gpsLevel(t.gpsLevel)
-            if (level != null && level < MIN_GPS_LEVEL) errors += "Słaby sygnał GPS (poziom $level, min. $MIN_GPS_LEVEL)."
+            if (level != null && level < MIN_GPS_LEVEL) errors += tr(
+                "Weak GPS signal (level $level, min. $MIN_GPS_LEVEL).",
+                "Słaby sygnał GPS (poziom $level, min. $MIN_GPS_LEVEL).",
+            )
             if (t.homeLat == null || t.homeLng == null || !Telemetry.isValidCoord(t.homeLat, t.homeLng)) {
-                errors += "Punkt startu (home) nie jest zapisany."
+                errors += tr("The home point is not recorded.", "Punkt startu (home) nie jest zapisany.")
             }
             val battery = t.batteryPercent
-            if (battery == null) errors += "Brak odczytu baterii."
+            if (battery == null) errors += tr("No battery reading.", "Brak odczytu baterii.")
             else {
                 val minBattery = if (simulator) MIN_BATTERY_PERCENT_SIMULATOR else MIN_BATTERY_PERCENT
-                if (battery < minBattery) errors += "Bateria $battery % (min. $minBattery %)."
+                if (battery < minBattery) errors += tr("Battery $battery % (min. $minBattery %).", "Bateria $battery % (min. $minBattery %).")
             }
 
             if (t.goHomeState == "RETURNING_TO_HOME" || t.goHomeState == "LANDING") {
-                errors += "Trwa powrót do startu / lądowanie – poczekaj albo anuluj powrót."
+                errors += tr(
+                    "Return home / landing in progress – wait or cancel the return.",
+                    "Trwa powrót do startu / lądowanie – poczekaj albo anuluj powrót.",
+                )
             }
-            if (t.landingConfirmationNeeded == true) errors += "Dron czeka na potwierdzenie lądowania."
+            if (t.landingConfirmationNeeded == true) errors += tr(
+                "The drone is waiting for landing confirmation.",
+                "Dron czeka na potwierdzenie lądowania.",
+            )
 
             t.rcBatteryPercent?.let {
                 when {
-                    it < MIN_RC_BATTERY_PERCENT -> errors += "Bateria pilota $it % (min. $MIN_RC_BATTERY_PERCENT %) – naładuj pilota."
-                    it < RC_BATTERY_WARNING_PERCENT -> warnings += "Bateria pilota $it % – naładuj przed dłuższym lotem."
+                    it < MIN_RC_BATTERY_PERCENT -> errors += tr(
+                        "Remote battery $it % (min. $MIN_RC_BATTERY_PERCENT %) – charge the remote.",
+                        "Bateria pilota $it % (min. $MIN_RC_BATTERY_PERCENT %) – naładuj pilota.",
+                    )
+                    it < RC_BATTERY_WARNING_PERCENT -> warnings += tr(
+                        "Remote battery $it % – charge it before a longer flight.",
+                        "Bateria pilota $it % – naładuj przed dłuższym lotem.",
+                    )
                 }
             }
 
             if (hasFix && wps.isNotEmpty()) {
                 val first = wps.first()
                 val d = GeoMath.distance(t.lat!!, t.lng!!, first.lat, first.lng)
-                if (d > MAX_FIRST_WAYPOINT_M) errors += "Pierwszy punkt jest ${d.toInt()} m od drona (maks. ${MAX_FIRST_WAYPOINT_M.toInt()} m)."
+                if (d > MAX_FIRST_WAYPOINT_M) errors += tr(
+                    "The first point is ${d.toInt()} m from the drone (max. ${MAX_FIRST_WAYPOINT_M.toInt()} m).",
+                    "Pierwszy punkt jest ${d.toInt()} m od drona (maks. ${MAX_FIRST_WAYPOINT_M.toInt()} m).",
+                )
                 val far = wps.maxOf { GeoMath.distance(t.lat, t.lng, it.lat, it.lng) }
-                if (far > VLOS_WARNING_M) warnings += "Trasa oddala się do ${far.toInt()} m – utrzymaj drona w zasięgu wzroku."
+                if (far > VLOS_WARNING_M) warnings += tr(
+                    "The route goes up to ${far.toInt()} m away – keep the drone within visual line of sight.",
+                    "Trasa oddala się do ${far.toInt()} m – utrzymaj drona w zasięgu wzroku.",
+                )
             }
         }
 
@@ -163,7 +199,10 @@ object Preflight {
         }
 
         if (!simulator) {
-            warnings += "LOT RZECZYWISTY (symulator wyłączony). Dron nie omija przeszkód – trasa musi mieć zapas od drzew i budynków."
+            warnings += tr(
+                "REAL FLIGHT (simulator off). The drone does not avoid obstacles – keep the route clear of trees and buildings.",
+                "LOT RZECZYWISTY (symulator wyłączony). Dron nie omija przeszkód – trasa musi mieć zapas od drzew i budynków.",
+            )
         }
         return PreflightResult(errors, warnings)
     }

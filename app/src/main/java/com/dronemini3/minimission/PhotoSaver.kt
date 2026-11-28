@@ -55,8 +55,8 @@ class PhotoSaver(private val context: Context) {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val uri: Uri = resolver.insert(collection(), values) ?: error("Nie można utworzyć pliku $name")
-        val out = resolver.openOutputStream(uri) ?: error("Nie można zapisać $name")
+        val uri: Uri = resolver.insert(collection(), values) ?: error(tr("Cannot create file ", "Nie można utworzyć pliku ") + name)
+        val out = resolver.openOutputStream(uri) ?: error(tr("Cannot write ", "Nie można zapisać ") + name)
         return object : Target {
             override val out = out
             override fun commit() {

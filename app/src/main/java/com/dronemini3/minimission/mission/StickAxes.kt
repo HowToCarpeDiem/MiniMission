@@ -1,5 +1,7 @@
 package com.dronemini3.minimission.mission
 
+import com.dronemini3.minimission.tr
+
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -25,8 +27,10 @@ data class StickAxes(
 
     fun describe(): String {
         fun axis(sign: Int, name: String) = (if (sign < 0) "−" else "+") + name
-        return if (pitchIsNorth) "pitch = ${axis(northSign, "północ")}, roll = ${axis(eastSign, "wschód")}"
-        else "pitch = ${axis(eastSign, "wschód")}, roll = ${axis(northSign, "północ")}"
+        val north = tr("north", "północ")
+        val east = tr("east", "wschód")
+        return if (pitchIsNorth) "pitch = ${axis(northSign, north)}, roll = ${axis(eastSign, east)}"
+        else "pitch = ${axis(eastSign, east)}, roll = ${axis(northSign, north)}"
     }
 
     companion object {

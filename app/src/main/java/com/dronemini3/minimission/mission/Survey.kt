@@ -1,5 +1,7 @@
 package com.dronemini3.minimission.mission
 
+import com.dronemini3.minimission.tr
+
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -85,9 +87,9 @@ data class SurveyResult(
 )
 
 sealed class SurveyError(message: String) : Exception(message) {
-    class TooFewPoints : SurveyError("Obszar musi mieć co najmniej 3 wierzchołki")
+    class TooFewPoints : SurveyError(tr("The area needs at least 3 corners", "Obszar musi mieć co najmniej 3 wierzchołki"))
     class TooManyWaypoints(val needed: Int) :
-        SurveyError("Za dużo punktów trasy ($needed > ${MissionLimits.MAX_WAYPOINTS})")
+        SurveyError(tr("Too many route points", "Za dużo punktów trasy") + " ($needed > ${MissionLimits.MAX_WAYPOINTS})")
 }
 
 /**

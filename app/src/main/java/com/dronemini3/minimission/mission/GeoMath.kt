@@ -35,4 +35,16 @@ object GeoMath {
         val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
         return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
     }
+
+    /** Punkt w odleglosci [distance] m od [from] w azymucie [bearingDeg] (0 = polnoc). */
+    fun offset(from: GeoPoint, distance: Double, bearingDeg: Double): GeoPoint {
+        val b = Math.toRadians(bearingDeg)
+        val dn = distance * cos(b)
+        val de = distance * sin(b)
+        val r = 6_371_000.0
+        return GeoPoint(
+            from.lat + Math.toDegrees(dn / r),
+            from.lng + Math.toDegrees(de / (r * cos(Math.toRadians(from.lat)))),
+        )
+    }
 }

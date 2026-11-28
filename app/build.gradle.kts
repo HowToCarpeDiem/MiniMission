@@ -5,6 +5,22 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun loadProps(name: String) = Properties().apply {
+    rootProject.file(name).takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+// Klucze DJI czytane z local.properties (poza repo); fallback na -P / ~/.gradle/gradle.properties.
+val localProps = loadProps("local.properties")
+fun prop(name: String): String? = localProps.getProperty(name) ?: project.findProperty(name) as String?
+
+// Podpis wersji release: keystore.properties (poza repo) z storeFile, storePassword, keyAlias, keyPassword.
+val keystoreProps = loadProps("keystore.properties")
+val hasReleaseKeystore = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { keystoreProps.getProperty(it) != null }
+
+// Osobny klucz DJI dla wersji debug (pakiet com.dronemini3.minimission.debug). Bez niego debug ma ten
+// sam pakiet i klucz co release - wtedy obie wersje nie moga byc zainstalowane naraz.
+val debugApiKey = prop("DJI_AIRCRAFT_API_KEY_DEBUG")
+
 android {
     namespace = "com.dronemini3.minimission"
     compileSdk = 35
@@ -16,13 +32,10 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // Klucz czytany z local.properties (poza repo); fallback na -P / ~/.gradle/gradle.properties.
-        val localProps = Properties().apply {
-            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-        }
-        manifestPlaceholders["DJI_API_KEY"] = localProps.getProperty("DJI_AIRCRAFT_API_KEY")
-            ?: project.findProperty("DJI_AIRCRAFT_API_KEY") as String?
-            ?: ""
+        manifestPlaceholders["DJI_API_KEY"] = prop("DJI_AIRCRAFT_API_KEY") ?: ""
+        manifestPlaceholders["appLabel"] = "MiniMission"
+        // Tylko jezyki aplikacji (angielski domyslny, polski) - bez tlumaczen z bibliotek na inne jezyki.
+        resourceConfigurations += listOf("en", "pl")
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -30,18 +43,28 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
-            // domyslny debug keystore Androida - wystarczy do testow na S23
+        if (hasReleaseKeystore) create("release") {
+            storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Bez keystore.properties (np. ktos buduje ze zrodel) - podpis kluczem debug, zeby APK dalo sie zainstalowac.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKeystore) "release" else "debug")
         }
         debug {
             isMinifyEnabled = false
+            if (debugApiKey != null) {
+                applicationIdSuffix = ".debug"
+                versionNameSuffix = "-debug"
+                manifestPlaceholders["DJI_API_KEY"] = debugApiKey
+                manifestPlaceholders["appLabel"] = "MiniMission Debug"
+            }
         }
     }
 

@@ -92,9 +92,11 @@ class MissionEditorTest {
         assertEquals(listOf(5.0), e.waypoints.map { it.lat })
         assertEquals(plan, e.mission.survey)
         assertNull(e.selected)
+        e.rename("stara")
         e.clear()
         assertNull(e.mission.survey)
         assertTrue(e.waypoints.isEmpty())
+        assertEquals("", e.mission.name)
     }
 
     @Test
@@ -198,7 +200,7 @@ class MissionStatsTest {
 class MissionJsonTest {
 
     private val sample = Mission(
-        name = "Test orbita",
+        name = "Test",
         waypoints = listOf(Waypoint(52.1, 21.2, 35.0, 4.0), Waypoint(52.2, 21.3, 50.0, 6.5)),
         finishAction = FinishAction.HOVER,
     )

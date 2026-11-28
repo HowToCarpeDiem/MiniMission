@@ -114,7 +114,7 @@ object MissionRunner {
             // Pilot odebral sterowanie w trakcie misji -> konczymy (nie walczymy o sterowanie).
             if (virtualStickOn && !state.isVirtualStickEnable && current.isActive) {
                 virtualStickOn = false
-                abort("Sterowanie przejął pilot – misja przerwana, dron wisi.")
+                abort(tr("The remote took over control – mission interrupted, drone is hovering.", "Sterowanie przejął pilot – misja przerwana, dron wisi."))
             }
         }
 
@@ -135,15 +135,18 @@ object MissionRunner {
 
     fun start(mission: Mission, camera: CameraSettings = CameraSettings()) {
         if (current.isActive) return
-        val ax = axes ?: return abort("Brak testu osi.")
+        val ax = axes ?: return abort(tr("No axis test.", "Brak testu osi."))
         cameraSettings = camera
         exposureLocked = false
         controller = Controller.Mission(
-            MissionController(mission.waypoints, MissionController.Config(maxPhotoLegSpeed = camera.maxPhotoSpeed)),
+            MissionController(
+                mission.waypoints,
+                MissionController.Config(maxPhotoLegSpeed = camera.maxPhotoSpeed, transitAltitude = mission.transitAltitude),
+            ),
             ax, mission.waypoints.size,
         )
         finishAction = mission.finishAction
-        setStatus(Status(State.STARTING, "Przygotowanie aparatu…"))
+        setStatus(Status(State.STARTING, tr("Preparing the camera…", "Przygotowanie aparatu…")))
         prepareCamera()
         // Start dopiero po przelaczeniu aparatu - komenda startu wyslana w trakcie zmiany trybu
         // aparatu zwrocila SYSTEM_ERROR (test w symulatorze 2026-09-29).
@@ -153,25 +156,32 @@ object MissionRunner {
     }
 
     /** Przycisk STOP: natychmiast zero predkosci i oddanie sterowania - dron wisi w miejscu. */
-    fun stop(reason: String = "Zatrzymano – dron wisi, steruj pilotem.") = abort(reason)
+    fun stop(reason: String = tr("Stopped – drone is hovering, use the remote.", "Zatrzymano – dron wisi, steruj pilotem.")) = abort(reason)
+
+    /** Zamkniecie komunikatu po misji (dron na ziemi) - panel lotu znika. */
+    fun dismiss() {
+        if (!current.isActive) setStatus(Status())
+    }
 
     /** Przerwanie i powrot do punktu startu. */
     fun returnHome() {
         stopLoop()
         releaseControl {
-            action(FlightControllerKey.KeyStartGoHome, "powrót do startu")
+            action(FlightControllerKey.KeyStartGoHome, tr("return home", "powrót do startu"), ::goingHome)
         }
         // Bez statycznego tekstu - panel pokazuje rzeczywisty stan powrotu z telemetrii.
         setStatus(current.copy(state = State.ABORTED, text = ""))
     }
 
     /** Ochrona ladowania: dron wisi ~0,5 m nad ziemia i czeka - potwierdzenie laduje. */
-    fun confirmLanding() = action(FlightControllerKey.KeyConfirmLanding, "potwierdzenie lądowania")
+    fun confirmLanding() = action(FlightControllerKey.KeyConfirmLanding, tr("landing confirmation", "potwierdzenie lądowania")) {
+        TelemetryMonitor.latest().let { it.landingConfirmationNeeded != true || it.isFlying == false }
+    }
 
     /** Automatyczne ladowanie w miejscu (np. po STOP blisko pilota). */
     fun landHere() {
         if (current.isActive) return
-        action(FlightControllerKey.KeyStartAutoLanding, "lądowanie")
+        action(FlightControllerKey.KeyStartAutoLanding, tr("landing", "lądowanie"), ::landingOrLanded)
     }
 
     /** Przerwanie automatycznego ladowania - dron zawisa, steruje pilot. */
@@ -180,7 +190,7 @@ object MissionRunner {
             KeyTools.createKey(FlightControllerKey.KeyStopAutoLanding),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
                 override fun onSuccess(result: EmptyMsg?) {
-                    Log.i(TAG, "Action ok: anulowanie lądowania")
+                    Log.i(TAG, "Action ok: cancel landing")
                     if (current.notice.isNotEmpty()) setStatus(current.copy(notice = ""))
                 }
 
@@ -190,7 +200,9 @@ object MissionRunner {
                     Log.w(TAG, "Stop auto landing reported $error - verifying")
                     photoHandler.postDelayed({
                         if (TelemetryMonitor.latest().goHomeState == "LANDING") {
-                            action(FlightControllerKey.KeyStopGoHome, "anulowanie lądowania")
+                            action(FlightControllerKey.KeyStopGoHome, tr("cancel landing", "anulowanie lądowania")) {
+                                TelemetryMonitor.latest().goHomeState != "LANDING"
+                            }
                         } else {
                             Log.i(TAG, "Landing stopped despite error report")
                         }
@@ -201,19 +213,27 @@ object MissionRunner {
     }
 
     /** Przerwanie trwajacego powrotu do domu - dron zawisa, steruje pilot. */
-    fun cancelReturnHome() = action(FlightControllerKey.KeyStopGoHome, "anulowanie powrotu")
+    fun cancelReturnHome() = action(FlightControllerKey.KeyStopGoHome, tr("cancel return", "anulowanie powrotu")) {
+        TelemetryMonitor.latest().goHomeState != "RETURNING_TO_HOME"
+    }
+
+    private fun goingHome() = TelemetryMonitor.latest().goHomeState.let { it == "RETURNING_TO_HOME" || it == "LANDING" }
+
+    private fun landingOrLanded() = TelemetryMonitor.latest().let {
+        it.isFlying == false || it.goHomeState == "LANDING" || it.flightMode?.contains("LANDING", ignoreCase = true) == true
+    }
 
     private fun tick() {
         val c = controller ?: return
         if (!current.isActive) return
 
         val now = SystemClock.elapsedRealtime()
-        if (ConnectionState.aircraftConnected.value == false) return abort("Utrata połączenia z dronem – działa jego własne zabezpieczenie (RTH).")
-        if (now - TelemetryMonitor.lastUpdateMs > STALE_TELEMETRY_MS) return abort("Brak telemetrii – misja przerwana, dron wisi.")
+        if (ConnectionState.aircraftConnected.value == false) return abort(tr("Lost connection to the drone – its own failsafe (RTH) takes over.", "Utrata połączenia z dronem – działa jego własne zabezpieczenie (RTH)."))
+        if (now - TelemetryMonitor.lastUpdateMs > STALE_TELEMETRY_MS) return abort(tr("No telemetry – mission interrupted, drone is hovering.", "Brak telemetrii – misja przerwana, dron wisi."))
         val t = TelemetryMonitor.latest()
         // Przejecie przez pilota / DJI (RTH, ladowanie) - nie czekamy na powiadomienie Virtual Stick.
         Takeover.reason(t)?.let { return abort(it) }
-        if (t.lat == null || t.lng == null || !Telemetry.isValidCoord(t.lat, t.lng)) return abort("Utrata pozycji GPS – dron wisi.")
+        if (t.lat == null || t.lng == null || !Telemetry.isValidCoord(t.lat, t.lng)) return abort(tr("GPS position lost – drone is hovering.", "Utrata pozycji GPS – dron wisi."))
         val state = AircraftState(t.lat, t.lng, t.altitude ?: 0.0, t.yaw ?: 0.0, now / 1000.0)
 
         when (c) {
@@ -221,8 +241,8 @@ object MissionRunner {
                 val battery = t.batteryPercent
                 if (battery != null && battery < LOW_BATTERY_RTH_PERCENT) {
                     stopLoop()
-                    releaseControl { action(FlightControllerKey.KeyStartGoHome, "powrót do startu") }
-                    setStatus(current.copy(state = State.ABORTED, text = "Bateria $battery % – powrót do startu."))
+                    releaseControl { action(FlightControllerKey.KeyStartGoHome, tr("return home", "powrót do startu"), ::goingHome) }
+                    setStatus(current.copy(state = State.ABORTED, text = tr("Battery $battery % – returning home.", "Bateria $battery % – powrót do startu.")))
                     return
                 }
                 val out = c.controller.update(state)
@@ -232,7 +252,7 @@ object MissionRunner {
                 setStatus(
                     current.copy(
                         text = String.format(
-                            Locale.US, "%s · punkt %d/%d · %.0f m · wys. %.0f m",
+                            Locale.US, tr("%s · point %d/%d · %.0f m · alt. %.0f m", "%s · punkt %d/%d · %.0f m · wys. %.0f m"),
                             phaseLabel(out.phase), out.targetIndex + 1, c.total, out.distanceToTarget, state.altitude,
                         )
                     )
@@ -247,15 +267,15 @@ object MissionRunner {
         if (exposureLocked) setExposureLock(false)
         stopLoop()
         val text = when (finishAction) {
-            FinishAction.RETURN_HOME -> "Misja zakończona – powrót do startu."
-            FinishAction.LAND -> "Misja zakończona – lądowanie."
-            FinishAction.HOVER -> "Misja zakończona – dron wisi, steruj pilotem."
+            FinishAction.RETURN_HOME -> tr("Mission complete – returning home.", "Misja zakończona – powrót do startu.")
+            FinishAction.LAND -> tr("Mission complete – landing.", "Misja zakończona – lądowanie.")
+            FinishAction.HOVER -> tr("Mission complete – drone is hovering, use the remote.", "Misja zakończona – dron wisi, steruj pilotem.")
         }
         setStatus(current.copy(state = State.DONE, text = text))
         releaseControl {
             when (finishAction) {
-                FinishAction.RETURN_HOME -> action(FlightControllerKey.KeyStartGoHome, "powrót do startu")
-                FinishAction.LAND -> action(FlightControllerKey.KeyStartAutoLanding, "lądowanie")
+                FinishAction.RETURN_HOME -> action(FlightControllerKey.KeyStartGoHome, tr("return home", "powrót do startu"), ::goingHome)
+                FinishAction.LAND -> action(FlightControllerKey.KeyStartAutoLanding, tr("landing", "lądowanie"), ::landingOrLanded)
                 FinishAction.HOVER -> Unit
             }
         }
@@ -277,9 +297,9 @@ object MissionRunner {
      */
     fun runAxisTest() {
         if (current.isActive) return
-        if (!SimulatorControl.isEnabled()) return setStatus(Status(State.ABORTED, "Test osi tylko przy włączonym symulatorze."))
+        if (!SimulatorControl.isEnabled()) return setStatus(Status(State.ABORTED, tr("The axis test only runs with the simulator on.", "Test osi tylko przy włączonym symulatorze.")))
         controller = Controller.AxisTest()
-        setStatus(Status(State.STARTING, "Test osi: start…"))
+        setStatus(Status(State.STARTING, tr("Axis test: take-off…", "Test osi: start…")))
         takeOffIfNeeded { enableVirtualStick { setStatus(current.copy(state = State.AXIS_TEST)); tick() } }
     }
 
@@ -319,7 +339,7 @@ object MissionRunner {
                 }
                 val cur = steps[stepIndex]
                 sendRaw(cur.pitch, cur.roll, 0.0, yaw)
-                setStatus(current.copy(text = "Test osi: ${cur.name}…"))
+                setStatus(current.copy(text = tr("Axis test: ", "Test osi: ") + (if (cur.name == "pauza") tr("pause", "pauza") else cur.name) + "…"))
                 return true
             }
         }
@@ -341,9 +361,9 @@ object MissionRunner {
             axes = result
             axesLive.postValue(result)
             prefs?.edit()?.putString(PREF_AXES, result.encode())?.apply()
-            setStatus(Status(State.DONE, "Test osi OK: ${result.describe()}\n($measured)"))
+            setStatus(Status(State.DONE, tr("Axis test OK: ", "Test osi OK: ") + "${result.describe()}\n($measured)"))
         } else {
-            setStatus(Status(State.ABORTED, "Test osi nierozstrzygnięty – powtórz.\n($measured)"))
+            setStatus(Status(State.ABORTED, tr("Axis test inconclusive – repeat it.", "Test osi nierozstrzygnięty – powtórz.") + "\n($measured)"))
         }
     }
 
@@ -353,7 +373,7 @@ object MissionRunner {
     private fun takeOffIfNeeded(retriesLeft: Int = TAKEOFF_RETRIES, then: () -> Unit) {
         val t = TelemetryMonitor.latest()
         if (t.isFlying == true && (t.altitude ?: 0.0) >= TAKEOFF_MIN_ALT) return then()
-        setStatus(current.copy(state = State.TAKING_OFF, text = "Start…"))
+        setStatus(current.copy(state = State.TAKING_OFF, text = tr("Taking off…", "Start…")))
         KeyManager.getInstance().performAction(
             KeyTools.createKey(FlightControllerKey.KeyStartTakeoff),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
@@ -362,14 +382,18 @@ object MissionRunner {
                     Log.w(TAG, "Takeoff failed (retries left $retriesLeft): $error")
                     logTakeoffDiagnostics()
                     if (retriesLeft > 0 && current.isActive) {
-                        setStatus(current.copy(text = "Czekam na gotowość drona do startu… (${TAKEOFF_RETRIES - retriesLeft + 1}/$TAKEOFF_RETRIES)"))
+                        setStatus(current.copy(text = tr("Waiting for the drone to be ready for take-off…", "Czekam na gotowość drona do startu…") + " (${TAKEOFF_RETRIES - retriesLeft + 1}/$TAKEOFF_RETRIES)"))
                         handler.postDelayed({ if (current.isActive) takeOffIfNeeded(retriesLeft - 1, then) }, TAKEOFF_RETRY_MS)
                     } else {
                         // SDK podaje tylko ogolny kod - dolaczamy ostrzezenia DJI, ktore zwykle sa prawdziwym powodem.
                         val why = listOfNotNull(takeoffBlockReason(), AircraftHealth.summary().ifEmpty { null }).joinToString("; ")
                         abort(
-                            "DJI odrzucił start (${error.errorCode()}). " +
-                                if (why.isNotEmpty()) "Powód wg drona: $why" else "Dron nie podał powodu – spróbuj wystartować w DJI Fly w tym miejscu."
+                            tr("DJI refused take-off", "DJI odrzucił start") + " (${error.errorCode()}). " +
+                                if (why.isNotEmpty()) tr("Reason reported by the drone: ", "Powód wg drona: ") + why
+                                else tr(
+                                    "The drone gave no reason – try taking off with DJI Fly at this spot.",
+                                    "Dron nie podał powodu – spróbuj wystartować w DJI Fly w tym miejscu.",
+                                )
                         )
                     }
                 }
@@ -418,7 +442,7 @@ object MissionRunner {
             handler.postDelayed({ if (current.isActive) then() }, AFTER_TAKEOFF_SETTLE_MS)
             return
         }
-        if (SystemClock.elapsedRealtime() - since > TAKEOFF_TIMEOUT_MS) return abort("Dron nie wystartował w ${TAKEOFF_TIMEOUT_MS / 1000} s.")
+        if (SystemClock.elapsedRealtime() - since > TAKEOFF_TIMEOUT_MS) return abort(tr("The drone did not take off within ${TAKEOFF_TIMEOUT_MS / 1000} s.", "Dron nie wystartował w ${TAKEOFF_TIMEOUT_MS / 1000} s."))
         handler.postDelayed({ waitAirborne(since, then) }, 200)
     }
 
@@ -432,7 +456,7 @@ object MissionRunner {
             }
 
             override fun onFailure(error: IDJIError) =
-                abort("Nie udało się przejąć sterowania: ${error.errorCode()} ${error.description() ?: ""}")
+                abort(tr("Could not take control: ", "Nie udało się przejąć sterowania: ") + "${error.errorCode()} ${error.description() ?: ""}")
         })
     }
 
@@ -506,7 +530,7 @@ object MissionRunner {
         val notAllowed = km.getValue(KeyTools.createKey(CameraKey.KeyShootPhotoNotAllowed))
         val flatMode = km.getValue(KeyTools.createKey(CameraKey.KeyCameraFlatMode))
         Log.i(TAG, "SD card: inserted=$inserted availablePhotos=$available full=$full; shootNotAllowed=$notAllowed flatMode=$flatMode")
-        if (inserted == false) setStatus(current.copy(text = "Uwaga: brak karty microSD – zdjęcia się nie zapiszą."))
+        if (inserted == false) setStatus(current.copy(text = tr("Warning: no microSD card – photos will not be saved.", "Uwaga: brak karty microSD – zdjęcia się nie zapiszą.")))
     }
 
     private fun perform(a: MissionAction) {
@@ -604,7 +628,16 @@ object MissionRunner {
         )
     }
 
-    private fun action(key:dji.sdk.keyvalue.key.DJIActionKeyInfo<EmptyMsg, EmptyMsg>, name: String) {
+    /**
+     * Akcja DJI z jednym komunikatem bledu. [tookEffect]: przy REQUEST_TIMEOUT dron czesto i tak wykonal
+     * komende (test 2026-11-21: "anuluj powrot" -3 w trakcie ladowania) - po chwili sprawdzamy telemetrie
+     * i blad pokazujemy tylko, gdy komenda faktycznie nie zadzialala.
+     */
+    private fun action(
+        key: dji.sdk.keyvalue.key.DJIActionKeyInfo<EmptyMsg, EmptyMsg>,
+        name: String,
+        tookEffect: (() -> Boolean)? = null,
+    ) {
         KeyManager.getInstance().performAction(
             KeyTools.createKey(key),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
@@ -616,7 +649,15 @@ object MissionRunner {
                 override fun onFailure(error: IDJIError) {
                     Log.e(TAG, "Action failed ($name): $error")
                     // Jeden, ostatni komunikat - wczesniej bledy dopisywaly sie do tekstu statusu.
-                    setStatus(current.copy(notice = "Nie udało się: $name (${error.errorCode()}) – użyj pilota!"))
+                    val notice = tr("Failed: $name (${error.errorCode()}) – use the remote!", "Nie udało się: $name (${error.errorCode()}) – użyj pilota!")
+                    if (tookEffect != null && error.errorCode() == "REQUEST_TIMEOUT") {
+                        photoHandler.postDelayed({
+                            if (tookEffect()) Log.i(TAG, "Action $name took effect despite timeout")
+                            else setStatus(current.copy(notice = notice))
+                        }, CANCEL_VERIFY_MS)
+                    } else {
+                        setStatus(current.copy(notice = notice))
+                    }
                 }
             },
         )
@@ -628,10 +669,10 @@ object MissionRunner {
     }
 
     private fun phaseLabel(p: MissionPhase) = when (p) {
-        MissionPhase.CLIMB -> "Wznoszenie"
-        MissionPhase.TRANSIT -> "Dolot"
-        MissionPhase.LEG -> "Trasa"
-        MissionPhase.HOLD -> "Zdjęcie w punkcie"
-        MissionPhase.FINISHED -> "Koniec"
+        MissionPhase.CLIMB -> tr("Climbing", "Wznoszenie")
+        MissionPhase.TRANSIT -> tr("Transit", "Dolot")
+        MissionPhase.LEG -> tr("Route", "Trasa")
+        MissionPhase.HOLD -> tr("Photo at point", "Zdjęcie w punkcie")
+        MissionPhase.FINISHED -> tr("Finished", "Koniec")
     }
 }

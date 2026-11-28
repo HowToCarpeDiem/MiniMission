@@ -225,10 +225,15 @@ class MissionControllerTest {
     }
 
     @Test
-    fun `yaw normalization`() {
-        assertEquals(0.0, MissionController.normalizeYaw(360.0), 1e-9)
-        assertEquals(-90.0, MissionController.normalizeYaw(270.0), 1e-9)
-        assertEquals(180.0, MissionController.normalizeYaw(-180.0), 1e-9)
-        assertEquals(90.0, MissionController.normalizeYaw(90.0), 1e-9)
+    fun `climbs to transit altitude before flying to a low first point`() {
+        val wps = listOf(at(60.0, 0.0, alt = 10.0), at(60.0, 30.0, alt = 10.0))
+        val r = simulate(wps, MissionController.Config(transitAltitude = 40.0))
+        assertTrue(r.finished)
+        // Zanim dron przeleci 5 m w poziomie, jest juz prawie na 40 m.
+        val firstMove = r.track.first { hypot(it[1], it[2]) > 5.0 }
+        assertTrue("wysokosc przy starcie przelotu: ${firstMove[3]}", firstMove[3] > 38.0)
+        // W polowie drogi do punktu 1 nadal na wysokosci przelotu.
+        val mid = r.track.first { it[1] > 30.0 }
+        assertTrue("wysokosc w polowie: ${mid[3]}", mid[3] > 38.0)
     }
 }

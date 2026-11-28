@@ -83,12 +83,12 @@ class MediaActivity : AppCompatActivity() {
                     PullMediaFileListParam.Builder().mediaFileIndex(-1).count(-1).build(),
                     object : CommonCallbacks.CompletionCallback {
                         override fun onSuccess() = runOnUiThread { showSessions(media.mediaFileListData.data.orEmpty()) }
-                        override fun onFailure(error: IDJIError) = fail("lista plików", error)
+                        override fun onFailure(error: IDJIError) = fail(tr("file list", "lista plików"), error)
                     },
                 )
             }
 
-            override fun onFailure(error: IDJIError) = fail("tryb odtwarzania", error)
+            override fun onFailure(error: IDJIError) = fail(tr("playback mode", "tryb odtwarzania"), error)
         })
     }
 
@@ -115,7 +115,7 @@ class MediaActivity : AppCompatActivity() {
         }
         val label = TextView(this).apply {
             text = String.format(
-                Locale.US, "%02d.%02d.%d  %02d:%02d–%02d:%02d  ·  %d zdj.  ·  %.0f MB",
+                Locale.US, tr("%02d.%02d.%d  %02d:%02d–%02d:%02d  ·  %d photos  ·  %.0f MB", "%02d.%02d.%d  %02d:%02d–%02d:%02d  ·  %d zdj.  ·  %.0f MB"),
                 first.day ?: 0, first.month ?: 0, first.year ?: 0, first.hour ?: 0, first.minute ?: 0,
                 last.hour ?: 0, last.minute ?: 0, files.size, mb,
             )
@@ -194,7 +194,7 @@ class MediaActivity : AppCompatActivity() {
         val speed = if (sec > 0) bytesDone / sec / 1_000_000 else 0.0
         val filePct = if (fileTotal > 0) (current * 100 / fileTotal).toInt() else 0
         binding.tvDownload.text = String.format(
-            Locale.US, "%d/%d (%d%%) · %.1f MB/s · pominięte %d · błędy %d",
+            Locale.US, tr("%d/%d (%d%%) · %.1f MB/s · skipped %d · errors %d", "%d/%d (%d%%) · %.1f MB/s · pominięte %d · błędy %d"),
             done + skipped + failed + 1, total, filePct, speed, skipped, failed,
         )
     }

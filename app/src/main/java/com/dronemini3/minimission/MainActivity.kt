@@ -1,6 +1,11 @@
 package com.dronemini3.minimission
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AlertDialog
@@ -40,13 +45,16 @@ class MainActivity : AppCompatActivity() {
         ConnectionState.productType.observe(this) { updateAircraft() }
 
         TelemetryMonitor.live.observe(this) { binding.tvTelemetry.text = it.format() }
+        SimulatorControl.relabel()
         SimulatorControl.status.observe(this) { binding.tvSimStatus.text = it }
 
         binding.btnSimStart.setOnClickListener {
-            if (ConnectionState.aircraftConnected.value == true) SimulatorControl.start()
+            if (ConnectionState.aircraftConnected.value == true) SimulatorControl.start(fallback = phoneLocation())
             else Toast.makeText(this, R.string.sim_needs_drone, Toast.LENGTH_SHORT).show()
         }
         binding.btnSimStop.setOnClickListener { SimulatorControl.stop() }
+        binding.btnLanguage.text = LanguageSwitch.buttonLabel()
+        binding.btnLanguage.setOnClickListener { LanguageSwitch.toggle() }
         binding.btnOpenPlanner.setOnClickListener { startActivity(Intent(this, PlannerActivity::class.java)) }
         binding.btnOpenMedia.setOnClickListener { startActivity(Intent(this, MediaActivity::class.java)) }
 
@@ -88,5 +96,18 @@ class MainActivity : AppCompatActivity() {
             }
         })
         MissionRunner.axesLive.observe(this) { updateRunner() }
+    }
+
+    /** Ostatnia znana pozycja telefonu (gdy dron nie ma GPS, symulator startuje tutaj, a nie w Warszawie). */
+    @SuppressLint("MissingPermission")
+    private fun phoneLocation(): Pair<Double, Double>? {
+        val granted = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+        if (!granted) return null
+        val lm = getSystemService(LocationManager::class.java) ?: return null
+        return lm.getProviders(true)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+            ?.let { it.latitude to it.longitude }
     }
 }
