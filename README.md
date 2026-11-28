@@ -43,6 +43,51 @@ Result of an area mission flown with the app – dense point cloud (after proces
 - **DJI simulator** support for dry runs with the propellers removed.
 - English and Polish – switch with the flag on the main screen.
 
+### Mission settings
+
+**Each waypoint** (tap a point, then *✎ Edit* or *Photo*):
+
+| Setting | Range | What it does |
+|---|---|---|
+| Altitude | 5–120 m, 0.1 m steps | Height above the take-off point; the *−1 m / +1 m* buttons adjust it quickly |
+| Speed | 1–12 m/s | Speed on the leg **to** this point |
+| Camera pitch | 0° (level) to −90° (straight down) | Set on the leg to this point; empty = gimbal stays as it is |
+| Heading | along the route, or fixed 0–359° | Where the drone (and camera) faces; 0 = north, 90 = east |
+| Photos on the leg | none / every X m / every X s (min. 2 s) | Photos in flight, without stopping |
+| Photo at the point | on / off | The drone stops, waits ~1.5 s to settle, takes a photo and flies on |
+| Copy up | – | Adds the same point 10 m higher – a vertical leg (photos at several heights) |
+
+**Area mapping** (*▭ Area* → tap the corners → *Parameters* → *Generate*):
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| Flight altitude | 50 m | 5–120 m | Higher = larger area per photo, lower resolution (cm/px is shown after generating) |
+| Speed | 5 m/s | 1–12 m/s | Reduced automatically if the camera could not keep up (min. 2 s between photos) |
+| Camera pitch | −90° | −90° to −30° | −90° for orthophotos, about −60° to −70° for 3D models |
+| Front overlap | 75 % | 50–90 % | Overlap of consecutive photos along a line |
+| Side overlap | 65 % | 50–90 % | Overlap between neighbouring lines – sets the line spacing |
+| Line direction | along the longest edge | 0–180° | Direction of the flight lines (0 = north–south) |
+| Double grid | off | on / off | A second grid at 90° – better 3D models, twice as long a flight |
+
+Typical values: orthophoto −90°, overlap 75/65 %; 3D model −60…−70°, overlap 80/70 % and a double grid.
+After generating, the app shows the number of lines, line spacing, photo spacing, ground resolution,
+the number of photos and the flight time.
+
+**Mission and camera settings** (*☰ Menu*):
+
+| Setting | Default | What it does |
+|---|---|---|
+| Maximum altitude | 120 m | Your own limit (e.g. near an airport); points above it are lowered |
+| Default altitude / speed | 30 m / 5 m/s | Used for new points; *Apply to all points* sets them on the whole route |
+| Transit altitude | altitude of point 1 | The drone climbs straight up to it after take-off and flies to point 1 at this height |
+| After the last point | return home (RTH) | Return home, hover or land |
+| Max. speed while taking photos | 5 m/s (4 m/s recommended) | Limits the speed on legs with photos – less motion blur |
+| White balance | auto | Auto, sunny or cloudy – a fixed setting gives even colours across an orthophoto |
+| Lock exposure | off | Locks exposure from the first photo – even brightness across all photos |
+
+At the start of every mission the app switches the camera to single photos in the 4:3 format –
+the overlap is calculated for 4:3.
+
 **Altitudes are measured from the take-off point**, like in DJI Fly – not above the ground under
 the drone. If you take off on a hill, the drone will be higher above a valley and lower above
 rising ground.
